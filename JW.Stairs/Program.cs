@@ -82,7 +82,9 @@ SpiConnectionSettings settings = new(0, 0)
     DataBitLength = 8
 };
 
-using SpiDevice spi = SpiDevice.Create(settings);
+using SpiDevice spi = jwStairsSettings.SimulateSpi
+    ? new SimulatedSpiDevice(settings)
+    : SpiDevice.Create(settings);
 var ledCount = jwStairsSettings.LedCount;
 Animations? effects = new Animations(new Ws2812b(spi, ledCount), ledCount);
 CancellationTokenSource cancellationTokenSource = new CancellationTokenSource();

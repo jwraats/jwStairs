@@ -1,0 +1,28 @@
+{
+  "name": "JW Stairs",
+  "image": "mcr.microsoft.com/devcontainers/dotnet:11.0-resolute",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "24"
+    }
+  },
+  "remoteUser": "vscode",
+  "init": true,
+  "mounts": [
+    "source=jwstairs-node-modules-${devcontainerId},target=${containerWorkspaceFolder}/frontend/node_modules,type=volume"
+  ],
+  "remoteEnv": {
+    "JWStairs__SimulateSpi": "true"
+  },
+  "forwardPorts": [5001, 5173],
+  "portsAttributes": {
+    "5001": { "label": "ASP.NET Core API" },
+    "5173": { "label": "Vite frontend" }
+  },
+  "postCreateCommand": "sudo chown $(id -u):$(id -g) frontend/node_modules && dotnet restore && npm ci --prefix frontend",
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-dotnettools.csdevkit", "Vue.volar"]
+    }
+  }
+}

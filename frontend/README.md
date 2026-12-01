@@ -52,12 +52,12 @@ Displays scene metadata (ID, name, frame count) and a list of frames with LED co
 
 ### Prerequisites
 
-- Node.js 20+ (22+ recommended)
+- Node.js 24, supplied by the [repository dev container](../README.md#development-in-a-dev-container)
 
 ### Development
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
@@ -77,7 +77,7 @@ End-to-end tests use [Playwright](https://playwright.dev/) with Chromium.
 
 ```bash
 # Install Playwright browsers (first time only)
-npx playwright install
+npx playwright install --with-deps chromium
 
 # Run all e2e tests
 npm run test:e2e
