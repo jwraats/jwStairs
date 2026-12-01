@@ -12,7 +12,7 @@ test.describe('JW Stairs Pages', () => {
     
     // Verify animation controls panel
     await expect(page.getByText('Animation Controls')).toBeVisible()
-    await expect(page.getByText('Brightness')).toBeVisible()
+    await expect(page.getByLabel('Animation Speed')).toBeVisible()
     await expect(page.getByText('Primary Color')).toBeVisible()
     await expect(page.getByText('Color Order')).toBeVisible()
     
@@ -38,6 +38,31 @@ test.describe('JW Stairs Pages', () => {
     
     // Take screenshot
     await page.screenshot({ path: 'e2e/screenshots/scene-detail-page.png', fullPage: true })
+  })
+
+  test('Scene details show the preview and full LED count for each frame', async ({ page }) => {
+    await page.route('**/scenes/42', route => {
+      if (route.request().isNavigationRequest()) return route.fallback()
+      return route.fulfill({ json: { id: 42, name: 'Stair lights' } })
+    })
+    await page.route('**/scenes/42/frames', route => route.abort())
+    await page.route('**/scenes/42/frames/preview', route => route.fulfill({
+      json: [{
+        orderNr: 1,
+        waitTillNextFrame: 100,
+        ledCount: 710,
+        leds: Array.from({ length: 10 }, (_, ledNr) => ({
+          ledNr, colorRed: 255, colorGreen: 113, colorBlue: 67,
+        })),
+      }],
+    }))
+
+    await page.goto('/scenes/42')
+
+    await expect(page.getByRole('heading', { name: 'Stair lights' })).toBeVisible()
+    await expect(page.getByText('710 LEDs')).toBeVisible()
+    await expect(page.locator('.led-dot')).toHaveCount(10)
+    await expect(page.getByText('+700 more')).toBeVisible()
   })
 
   test('Navigation between pages works', async ({ page }) => {

@@ -155,9 +155,10 @@ The API provides endpoints for LED control and scene management. Access the Swag
 | Endpoint | Method | Description |
 |----------|--------|-------------|
 | `/scenes/{sceneId}/frames` | GET | Get all frames for a scene |
+| `/scenes/{sceneId}/frames/preview` | GET | Get each frame's LED count and up to its first 10 LEDs |
 | `/scenes/{sceneId}/frames/{orderNr}` | GET | Get a specific frame by order number |
 | `/scenes/{sceneId}/frame` | POST | Add a single frame to a scene |
-| `/scenes/{sceneId}/frames` | POST | Add multiple frames to a scene |
+| `/scenes/{sceneId}/frames` | POST | Add multiple frames to a scene in one atomic batch |
 
 ### Shows & Animations
 
@@ -183,7 +184,7 @@ The API provides endpoints for LED control and scene management. Access the Swag
 | `color` | string | Hex color code (e.g., `FF0000` for red) |
 | `blankColor` | string | Hex color code for blank spaces in theatre chase |
 | `percentage` | int | Speed percentage (100 = normal, >100 = faster, <100 = slower) |
-| `repeat` | bool | Whether to repeat the animation continuously |
+| `repeat` | bool | Whether to loop a saved scene until another show starts |
 | `colorOrder` | enum | Color order: `RGB`, `RBG`, `GRB`, `GBR`, `BRG`, `BGR` |
 
 ## Troubleshooting

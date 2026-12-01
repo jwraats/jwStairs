@@ -176,8 +176,8 @@ const STEPS = [
 | GET | `/animation/{show}` | Play a show |
 
 **Animation Parameters:**
-- `percentage` (int): Brightness 1-100% (default: 100)
-- `repeat` (bool): Loop the animation (default: false)
+- `percentage` (int): Playback speed percentage (minimum: 1, default: 100)
+- `repeat` (bool): Loop a saved scene (default: false)
 - `color` (string): Hex color without `#` (e.g., `FF0000` for red)
 - `blankColor` (string): Secondary color for some effects
 - `colorOrder` (enum): `RGB`, `GRB`, `BGR`
@@ -295,7 +295,7 @@ curl -X 'POST' \
 ### 4. Play Built-in Animation
 
 ```bash
-# Knight Rider effect at 50% brightness
+# Knight Rider effect at half speed
 curl 'http://192.168.178.77:5001/animation/knightrider?percentage=50'
 
 # Rainbow effect

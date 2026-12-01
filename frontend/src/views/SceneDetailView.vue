@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useScenesStore } from '@/stores/scenes'
 import { useShowsStore } from '@/stores/shows'
@@ -24,9 +24,11 @@ function goBack() {
   router.push('/scenes')
 }
 
-onMounted(() => {
-  scenesStore.fetchScene(sceneId.value)
-})
+watch(sceneId, (id, _, onCleanup) => {
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  scenesStore.fetchScene(id, controller.signal)
+}, { immediate: true })
 </script>
 
 <template>
@@ -87,10 +89,10 @@ onMounted(() => {
               <span class="frame-delay">{{ frame.waitTillNextFrame }}ms delay</span>
             </div>
             <div class="frame-leds">
-              <span class="led-count">{{ frame.leds.length }} LEDs</span>
+              <span class="led-count">{{ frame.ledCount }} LEDs</span>
               <div class="led-preview">
                 <div 
-                  v-for="(led, idx) in frame.leds.slice(0, 10)" 
+                  v-for="(led, idx) in frame.leds"
                   :key="idx"
                   class="led-dot"
                   :style="{
@@ -98,8 +100,8 @@ onMounted(() => {
                   }"
                   :title="`LED ${led.ledNr}: RGB(${led.colorRed}, ${led.colorGreen}, ${led.colorBlue})`"
                 ></div>
-                <span v-if="frame.leds.length > 10" class="more-leds">
-                  +{{ frame.leds.length - 10 }} more
+                <span v-if="frame.ledCount > frame.leds.length" class="more-leds">
+                  +{{ frame.ledCount - frame.leds.length }} more
                 </span>
               </div>
             </div>

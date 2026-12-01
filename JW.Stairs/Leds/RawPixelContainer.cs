@@ -73,6 +73,7 @@ namespace Iot.Device.Ws28xx
         /// <param name="x">X coordinate</param>
         /// <param name="y">Y coordinate</param>
         /// <param name="c">Color to set, will be adjusted to the color format of the target hardware</param>
+        /// <param name="co">Color channel order.</param>
         public abstract void SetPixel(int x, int y, Color c, ColorOrder co = ColorOrder.RGB);
 
         /// <summary>

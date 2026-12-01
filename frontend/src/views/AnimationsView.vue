@@ -81,9 +81,10 @@ onMounted(() => {
       <h2>Animation Controls</h2>
       
       <div class="control-group">
-        <label>Brightness</label>
+        <label for="animation-speed">Animation Speed</label>
         <div class="slider-container">
-          <input 
+          <input
+            id="animation-speed"
             type="range" 
             v-model.number="percentage" 
             min="1" 

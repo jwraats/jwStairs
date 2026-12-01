@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test'
 
 test.describe('Animation Controls Interactions', () => {
-  test('Brightness slider can be changed', async ({ page }) => {
+  test('Animation speed slider can be changed', async ({ page }) => {
     await page.goto('/')
 
     // Verify the brightness slider exists with correct attributes
-    const slider = page.locator('input[type="range"]')
+    const slider = page.getByLabel('Animation Speed')
     await expect(slider).toBeVisible()
     await expect(slider).toHaveAttribute('min', '1')
     await expect(slider).toHaveAttribute('max', '100')
@@ -15,7 +15,7 @@ test.describe('Animation Controls Interactions', () => {
     await expect(page.getByText('50%')).toBeVisible()
 
     // Take screenshot
-    await page.screenshot({ path: 'e2e/screenshots/brightness-changed.png', fullPage: true })
+    await page.screenshot({ path: 'e2e/screenshots/animation-speed-changed.png', fullPage: true })
   })
 
   test('Color order dropdown can be changed', async ({ page }) => {
@@ -254,7 +254,7 @@ test.describe('Responsive Elements and Attributes', () => {
     await page.goto('/')
 
     // Verify all control labels are present
-    await expect(page.getByText('Brightness')).toBeVisible()
+    await expect(page.getByLabel('Animation Speed')).toBeVisible()
     await expect(page.getByText('Primary Color')).toBeVisible()
     await expect(page.getByText('Secondary Color (Theatre Chase)')).toBeVisible()
     await expect(page.getByText('Color Order')).toBeVisible()

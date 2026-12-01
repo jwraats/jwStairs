@@ -6,7 +6,7 @@ import {
   createScene, 
   updateScene, 
   deleteScene,
-  getFrames
+  getFramePreviews
 } from '@/services/api'
 
 export const useScenesStore = defineStore('scenes', () => {
@@ -28,16 +28,20 @@ export const useScenesStore = defineStore('scenes', () => {
     }
   }
 
-  async function fetchScene(id) {
+  async function fetchScene(id, signal) {
     loading.value = true
     error.value = null
+    currentScene.value = null
+    currentFrames.value = []
     try {
-      currentScene.value = await getScene(id)
-      currentFrames.value = await getFrames(id)
+      const [scene, frames] = await Promise.all([getScene(id, signal), getFramePreviews(id, signal)])
+      if (signal.aborted) return
+      currentScene.value = scene
+      currentFrames.value = frames
     } catch (e) {
-      error.value = e.message
+      if (!signal.aborted) error.value = e.message
     } finally {
-      loading.value = false
+      if (!signal.aborted) loading.value = false
     }
   }
 

@@ -3,7 +3,6 @@
 
 using System.Drawing;
 using Iot.Device.Ws28xx;
-using Microsoft.AspNetCore.Mvc;
 
 /// <summary>
 /// This type defines several animation examples.
@@ -11,15 +10,15 @@ using Microsoft.AspNetCore.Mvc;
 public class Animations
 {
     private ColorOrder _colorOrder = ColorOrder.RGB;
-    private int _ledCount;
-    private Iot.Device.Ws28xx.Ws28xx _ledStrip;
+    private readonly int _ledCount;
+    private readonly Ws28xx _ledStrip;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Animations"/> class.
     /// </summary>
     /// <param name="ledStrip">The led strip.</param>
     /// <param name="ledCount">The led count.</param>
-    public Animations(Iot.Device.Ws28xx.Ws28xx ledStrip, int ledCount)
+    public Animations(Ws28xx ledStrip, int ledCount)
     {
         _ledStrip = ledStrip;
         _ledCount = ledCount;
@@ -37,15 +36,18 @@ public class Animations
     /// Wipes the selected color.
     /// </summary>
     /// <param name="color">The color.</param>
-    public void ColorWipe(Color color, int percentage = 100)
+    /// <param name="token">The playback cancellation token.</param>
+    /// <param name="percentage">Playback speed as a percentage.</param>
+    public async Task ColorWipeAsync(Color color, CancellationToken token, int percentage = 100)
     {
-        int delayMS = (int)(25 * (100.0 / percentage));
+        var delay = Math.Max(1, ScaleDelay(25, percentage));
         var img = _ledStrip.Image;
         for (var i = 0; i < _ledCount; i++)
         {
-            img.SetPixel(i, 0, color, this._colorOrder);
+            token.ThrowIfCancellationRequested();
+            img.SetPixel(i, 0, color, _colorOrder);
             _ledStrip.Update();
-            Thread.Sleep(delayMS);
+            await Task.Delay(delay, token);
         }
     }
 
@@ -61,41 +63,47 @@ public class Animations
     /// Play the scene of Frames
     /// </summary>
     /// <param name="frames">List of frames that will play.</param>
-    /// <param name="tokenSource">To cancel the Token.</param>
+    /// <param name="token">The playback cancellation token.</param>
     /// <param name="percentage">How fast does it need to play 100% is normal less then 100 is slow.. faster is 100+</param>
-    /// <param name="repeat">Is a boolean if repeat is on it will play until tokenSource is cancelled</param>
-    public async void PlayScene(List<Frame> frames, CancellationTokenSource tokenSource, int percentage = 100, bool repeat = false)
+    /// <param name="repeat">Loop until the cancellation token is cancelled.</param>
+    public async Task PlaySceneAsync(IReadOnlyList<ApiFrame> frames, CancellationToken token, int percentage = 100, bool repeat = false)
     {
-        if (percentage < 1)
+        if (frames.Count == 0)
             return;
 
-        var token = tokenSource.Token;
         var img = _ledStrip.Image;
-        while (!token.IsCancellationRequested)
+        do
         {
+            var hasDelay = false;
             foreach (var frame in frames)
             {
-                int delayMS = (int)(frame.WaitTillNextFrame * (100.0 / percentage));
+                token.ThrowIfCancellationRequested();
                 foreach (var led in frame.Leds)
                 {
-                    img.SetPixel(led.LedNr, 0, Color.FromArgb(led.ColorAlpha, led.ColorRed, led.ColorGreen, led.ColorBlue), this._colorOrder); ;
+                    // Data saved with a larger strip may reference pixels outside the current strip.
+                    if (led.LedNr < 0 || led.LedNr >= _ledCount)
+                        continue;
+
+                    var color = Color.FromArgb(Math.Clamp(led.ColorAlpha, 0, 255),
+                        Math.Clamp(led.ColorRed, 0, 255), Math.Clamp(led.ColorGreen, 0, 255),
+                        Math.Clamp(led.ColorBlue, 0, 255));
+                    img.SetPixel(led.LedNr, 0, color, _colorOrder);
                 }
                 _ledStrip.Update();
-                try
+
+                var delay = ScaleDelay(frame.WaitTillNextFrame, percentage);
+                if (delay > 0)
                 {
-                    await Task.Delay(delayMS, token).ConfigureAwait(false);
+                    hasDelay = true;
+                    await Task.Delay(delay, token);
                 }
-                catch (Exception ex)
-                {
-                    Console.WriteLine($"Task Delay: {ex.Message}");
-                }
-                if (token.IsCancellationRequested)
-                    break;
             }
 
-            if (!repeat)
-                tokenSource.Cancel();
-        }
+            if (repeat && !hasDelay)
+                await Task.Delay(1, token);
+        } while (repeat);
+
+        token.ThrowIfCancellationRequested();
         SwitchOffLeds();
     }
 
@@ -113,14 +121,13 @@ public class Animations
     /// Animation similar to "Knight Rider".
     /// </summary>
     /// <param name="token">The token.</param>
-    /// <param name="color">The KnightRiderColor; Red / Green / Blue.</param>
     /// <param name="percentage">Normal speed is 100%, twice as fast 200% etc..</param>
-    public async void KnightRider(CancellationToken token, int percentage = 100)
+    public async Task KnightRiderAsync(CancellationToken token, int percentage = 100)
     {
         if (percentage < 1)
             return;
 
-        int delayMS = (int)(10 * (100.0 / percentage));
+        var delay = Math.Max(1, ScaleDelay(10, percentage));
 
         var img = _ledStrip.Image;
         var downDirection = false;
@@ -130,10 +137,7 @@ public class Animations
         var index = 0;
         while (!token.IsCancellationRequested)
         {
-            for (int i = 0; i < _ledCount; i++)
-            {
-                img.SetPixel(i, 0, Color.FromArgb(0, 0, 0, 0));
-            }
+            img.Clear();
 
             if (downDirection)
             {
@@ -174,14 +178,7 @@ public class Animations
             }
 
             _ledStrip.Update();
-            try
-            {
-                await Task.Delay(delayMS, token).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Task Delay: {ex.Message}");
-            }
+            await Task.Delay(delay, token);
         }
     }
 
@@ -189,38 +186,24 @@ public class Animations
     /// Rainbows the specified count.
     /// </summary>
     /// <param name="token">The token.</param>
-    public async void Rainbow(CancellationToken token, int percentage = 100)
+    /// <param name="percentage">Playback speed as a percentage.</param>
+    public async Task RainbowAsync(CancellationToken token, int percentage = 100)
     {
-        int delayMS = (int)(25 * (100.0 / percentage));
+        var delay = Math.Max(1, ScaleDelay(25, percentage));
         RawPixelContainer img = _ledStrip.Image;
         while (!token.IsCancellationRequested)
         {
             for (var i = 0; i < 255; i++)
             {
-                if (token.IsCancellationRequested)
-                {
-                    break;
-                }
+                token.ThrowIfCancellationRequested();
 
                 for (var j = 0; j < _ledCount; j++)
                 {
-                    if (token.IsCancellationRequested)
-                    {
-                        break;
-                    }
-
                     img.SetPixel(j, 0, Wheel((i + j) & 255), this._colorOrder);
                 }
 
                 _ledStrip.Update();
-                try
-                {
-                    await Task.Delay(delayMS, token).ConfigureAwait(false);
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine($"Task Delay: {ex.Message}");
-                }
+                await Task.Delay(delay, token);
             }
         }
     }
@@ -268,38 +251,31 @@ public class Animations
     /// <param name="color">The color.</param>
     /// <param name="blankColor">Color of the blank.</param>
     /// <param name="token">The token.</param>
-    public async void TheatreChase(Color color, Color blankColor, CancellationToken token, int percentage = 100)
+    /// <param name="percentage">Playback speed as a percentage.</param>
+    public async Task TheatreChaseAsync(Color color, Color blankColor, CancellationToken token, int percentage = 100)
     {
-        int delayMS = (int)(25 * (100.0 / percentage));
+        var delay = Math.Max(1, ScaleDelay(25, percentage));
         RawPixelContainer img = _ledStrip.Image;
         while (!token.IsCancellationRequested)
         {
             for (var j = 0; j < 3; j++)
             {
-                for (var k = 0; k < _ledCount; k += 3)
+                token.ThrowIfCancellationRequested();
+                for (var k = 0; k < _ledCount; k++)
                 {
-                    img.SetPixel(j + k, 0, color, this._colorOrder);
+                    img.SetPixel(k, 0, k % 3 == j ? color : blankColor, _colorOrder);
                 }
 
                 _ledStrip.Update();
-                try
-                {
-                    await Task.Delay(delayMS, token).ConfigureAwait(false);
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine($"Task Delay: {ex.Message}");
-                }
-
-                for (var k = 0; k < _ledCount; k += 3)
-                {
-                    img.SetPixel(j + k, 0, blankColor, this._colorOrder);
-                }
+                await Task.Delay(delay, token);
             }
         }
     }
 
-    private Color Wheel(int position)
+    private static int ScaleDelay(int milliseconds, int percentage) =>
+        (int)Math.Clamp(milliseconds * 100L / percentage, 0, int.MaxValue);
+
+    private static Color Wheel(int position)
     {
         if (position < 85)
         {
