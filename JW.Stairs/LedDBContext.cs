@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
@@ -38,20 +37,12 @@ public class Led
     public Frame Frame { get; set; } = null!;
 }
 
-public class LedDbContext : DbContext
+public class LedDbContext(DbContextOptions<LedDbContext> options) : DbContext(options)
 {
     public DbSet<Scene> Scenes { get; set; }
     public DbSet<Frame> Frames { get; set; }
     public DbSet<Led> Leds { get; set; }
 
-    public LedDbContext()
-    {
-        Database.EnsureCreated();
-    }
-
-    protected override void OnConfiguring(DbContextOptionsBuilder options)
-        => options.UseSqlite("Data Source=ledTemp.db");
-    
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Scene>()

@@ -10,13 +10,14 @@ public class ApiFrame
     public int OrderNr { get; set; }
 
     /// <summary>
-    /// Milliseconds to wait before advancing to the next frame. Use 0 for static scenes.
+    /// Milliseconds to wait after applying this frame. Use 0 for an immediate transition.
     /// </summary>
     /// <example>100</example>
     public int WaitTillNextFrame { get; set; }
 
     /// <summary>
-    /// The list of LEDs and their color values for this frame. If omitted, all LEDs default to off (black).
+    /// LEDs to update in this frame. An empty or omitted list leaves the current colors in place.
+    /// Send null to turn off all LEDs in this frame.
     /// </summary>
     public List<ApiLed> Leds { get; set; } = [];
 }

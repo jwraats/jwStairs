@@ -1,9 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using System.Device.Spi;
+using System.Drawing;
 using Iot.Device.Ws28xx;
-using Microsoft.Extensions.Caching.Memory;
-using Microsoft.AspNetCore.Http.HttpResults;
-using System.Text.Json.Serialization;
 using System.Reflection;
 using Microsoft.OpenApi;
 
@@ -26,10 +24,7 @@ builder.Services.AddSwaggerGen(options =>
     if (File.Exists(xmlPath))
         options.IncludeXmlComments(xmlPath);
 });
-builder.Services.AddMemoryCache();
-builder.Services.AddControllersWithViews()
-    .AddJsonOptions(options => 
-        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.AddSingleton<ScenePlaybackCache>();
 
 // Add CORS policy for frontend
 // In production, configure allowed origins in appsettings.json under "AllowedCorsOrigins"
@@ -54,15 +49,38 @@ builder.Services.AddCors(options =>
     });
 });
 
-builder.Services.AddDbContext<LedDbContext>();
+builder.Services.AddDbContextPool<LedDbContext>(options =>
+    options.UseSqlite("Data Source=ledTemp.db;Foreign Keys=True"));
 var app = builder.Build();
 
-// Enable CORS
-app.UseCors();
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    await scope.ServiceProvider.GetRequiredService<LedDbContext>().Database.EnsureCreatedAsync();
+}
 
 // Serve static files from wwwroot (for production frontend)
+if (app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists)
+{
+    app.Use(async (context, next) =>
+    {
+        var request = context.Request;
+        // The Vue routes and scene API share these URLs. Browser navigation requests HTML.
+        if ((HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)) &&
+            request.Path.StartsWithSegments("/scenes", out var rest) &&
+            (!rest.HasValue || rest == "/" || int.TryParse(rest.Value.AsSpan(1).TrimEnd('/'), out _)) &&
+            request.GetTypedHeaders().Accept.Any(mediaType =>
+                mediaType.Quality != 0 && mediaType.MediaType.Equals("text/html", StringComparison.OrdinalIgnoreCase)))
+        {
+            request.Path = "/index.html";
+        }
+
+        await next(context);
+    });
+}
 app.UseDefaultFiles();
 app.UseStaticFiles();
+app.UseRouting();
+app.UseCors();
 
 app.UseSwagger(); // Serves the Swagger JSON
 app.UseSwaggerUI(options =>
@@ -86,22 +104,22 @@ using SpiDevice spi = jwStairsSettings.SimulateSpi
     ? new SimulatedSpiDevice(settings)
     : SpiDevice.Create(settings);
 var ledCount = jwStairsSettings.LedCount;
-Animations? effects = new Animations(new Ws2812b(spi, ledCount), ledCount);
-CancellationTokenSource cancellationTokenSource = new CancellationTokenSource();
+await using var player = new AnimationPlayer(new Animations(new Ws2812b(spi, ledCount), ledCount),
+    app.Services.GetRequiredService<ILogger<AnimationPlayer>>());
 
-app.MapGet("/scenes", async (LedDbContext db) => await db.Scenes.Select(s => new ApiScene() { Id = s.Id, Name = s.Name }).ToListAsync())
+app.MapGet("/scenes", async (LedDbContext db, CancellationToken token) =>
+    await db.Scenes.Select(s => new ApiScene { Id = s.Id, Name = s.Name }).ToListAsync(token))
     .WithName("GetScenes")
     .WithTags("Scenes")
     .WithSummary("Get all scenes")
     .WithDescription("Returns a list of all saved scenes. Each scene can contain multiple animation frames.")
     .Produces<List<ApiScene>>(StatusCodes.Status200OK);
 
-app.MapGet("/scenes/{id}", async (LedDbContext db, int id) =>
+app.MapGet("/scenes/{id}", async (LedDbContext db, int id, CancellationToken token) =>
 {
-    var item = await db.Scenes.FindAsync(id);
-    if (item == null) return Results.NotFound();
-    var apiItem = new ApiScene() { Id = item.Id, Name = item.Name };
-    return Results.Ok(apiItem);
+    var item = await db.Scenes.Where(s => s.Id == id)
+        .Select(s => new ApiScene { Id = s.Id, Name = s.Name }).FirstOrDefaultAsync(token);
+    return item is null ? Results.NotFound() : Results.Ok(item);
 })
     .WithName("GetScene")
     .WithTags("Scenes")
@@ -110,14 +128,15 @@ app.MapGet("/scenes/{id}", async (LedDbContext db, int id) =>
     .Produces<ApiScene>(StatusCodes.Status200OK)
     .ProducesProblem(StatusCodes.Status404NotFound);
 
-app.MapPost("/scenes", async (LedDbContext db, ApiScene apiItem) =>
+app.MapPost("/scenes", async (LedDbContext db, ScenePlaybackCache playbackCache, ApiScene apiItem, CancellationToken token) =>
 {
     Scene item = new Scene()
     {
         Name = apiItem.Name
     };
     db.Scenes.Add(item);
-    await db.SaveChangesAsync();
+    await db.SaveChangesAsync(token);
+    playbackCache.Invalidate();
     apiItem.Id = item.Id;
     return Results.Created($"/scenes/{item.Id}", apiItem);
 })
@@ -127,86 +146,55 @@ app.MapPost("/scenes", async (LedDbContext db, ApiScene apiItem) =>
     .WithDescription("Creates a new scene with the given name. The scene ID is auto-generated. After creation, add frames to it using the Frames endpoints.")
     .Produces<ApiScene>(StatusCodes.Status201Created);
 
-app.MapPost("/scenes/{sceneId}/frame", async (IMemoryCache memoryCache, LedDbContext db, int sceneId, ApiFrame apiItem) =>
+app.MapPost("/scenes/{sceneId}/frame", async (ScenePlaybackCache playbackCache, LedDbContext db, int sceneId, ApiFrame apiItem, CancellationToken token) =>
 {
-    var sceneItem = await db.Scenes.FindAsync(sceneId);
-    if (sceneItem == null) return Results.NotFound();
-    memoryCache.Remove(sceneItem.Name);
-
-    return await SaveSceneFrame(db, apiItem, sceneId);
+    var error = await SceneFrames.InsertAsync(db, sceneId, [apiItem], ledCount, playbackCache, token);
+    return error ?? Results.Created($"/scenes/{sceneId}/frames/{apiItem.OrderNr}", apiItem);
 })
     .WithName("AddFrame")
     .WithTags("Frames")
     .WithSummary("Add a single frame to a scene")
     .WithDescription("Adds one animation frame to the specified scene. Each frame defines LED colors and timing. "
-        + "The orderNr must be unique within the scene. If leds are omitted, all LEDs default to off.")
+        + "The orderNr must be unique within the scene. Send leds as null to clear the strip in this frame.")
     .Produces<ApiFrame>(StatusCodes.Status201Created)
     .ProducesProblem(StatusCodes.Status400BadRequest)
     .ProducesProblem(StatusCodes.Status404NotFound);
 
-app.MapPost("/scenes/{sceneId}/frames", async (IMemoryCache memoryCache, LedDbContext db, int sceneId, List<ApiFrame> apiItems) =>
+app.MapPost("/scenes/{sceneId}/frames", async (ScenePlaybackCache playbackCache, LedDbContext db, int sceneId, List<ApiFrame> apiItems, CancellationToken token) =>
 {
-    var sceneItem = await db.Scenes.FindAsync(sceneId);
-    if (sceneItem == null) return Results.NotFound();
-    memoryCache.Remove(sceneItem.Name);
-
-    foreach (var apiItem in apiItems)
-    {
-        var result = await SaveSceneFrame(db, apiItem, sceneId);
-        if (result is BadRequest)
-            return result;
-    }
-    return Results.Created($"/scenes/{sceneItem.Id}/frames", null);
+    var error = await SceneFrames.InsertAsync(db, sceneId, apiItems, ledCount, playbackCache, token);
+    return error ?? Results.Created($"/scenes/{sceneId}/frames", null);
 })
     .WithName("AddFrames")
     .WithTags("Frames")
     .WithSummary("Add multiple frames to a scene")
     .WithDescription("Adds multiple animation frames to the specified scene in a single request. "
-        + "Each frame's orderNr must be unique within the scene. Stops on the first validation error.")
+        + "Each frame's orderNr must be unique within the scene. The batch is saved only if all frames are valid.")
     .Produces(StatusCodes.Status201Created)
     .ProducesProblem(StatusCodes.Status400BadRequest)
     .ProducesProblem(StatusCodes.Status404NotFound);
 
-app.MapGet("/scenes/{sceneId}/frames", async (LedDbContext db, int sceneId) =>
-{
-    var frameItems = await db.Frames.Include(f => f.Leds).Where(frame => frame.SceneId == sceneId).OrderBy(o => o.OrderNr).Select(frameItem => new ApiFrame()
-    {
-        OrderNr = frameItem.OrderNr,
-        Leds = frameItem.Leds.Select(led => new ApiLed()
-        {
-            LedNr = led.LedNr,
-            ColorRed = led.ColorRed,
-            ColorGreen = led.ColorGreen,
-            ColorBlue = led.ColorBlue,
-            ColorAlpha = led.ColorAlpha
-        }).ToList(),
-        WaitTillNextFrame = frameItem.WaitTillNextFrame
-    }).ToListAsync();
-    if (frameItems == null) return Results.NotFound();
-    return Results.Ok(frameItems);
-})
+app.MapGet("/scenes/{sceneId}/frames", async (LedDbContext db, int sceneId, CancellationToken token) =>
+    await SceneFrames.ForScene(db, sceneId).WithLeds().ToListAsync(token))
     .WithName("GetFrames")
     .WithTags("Frames")
     .WithSummary("Get all frames for a scene")
     .WithDescription("Returns all animation frames for the specified scene, ordered by orderNr. Each frame includes its LED color data.")
-    .Produces<List<ApiFrame>>(StatusCodes.Status200OK)
-    .ProducesProblem(StatusCodes.Status404NotFound);
+    .Produces<List<ApiFrame>>(StatusCodes.Status200OK);
 
-app.MapGet("/scenes/{sceneId}/frames/{orderNr}", async (LedDbContext db, int sceneId, int orderNr) =>
+app.MapGet("/scenes/{sceneId}/frames/preview", async (LedDbContext db, int sceneId, CancellationToken token) =>
+    await SceneFrames.ForScene(db, sceneId).WithPreview().ToListAsync(token))
+    .WithName("GetFramePreviews")
+    .WithTags("Frames")
+    .WithSummary("Preview frames for a scene")
+    .WithDescription("Returns each frame's total LED count and up to its first 10 LEDs, ordered by orderNr.")
+    .Produces<List<FramePreview>>(StatusCodes.Status200OK);
+
+app.MapGet("/scenes/{sceneId}/frames/{orderNr}", async (LedDbContext db, int sceneId, int orderNr, CancellationToken token) =>
 {
-    var frameItem = await db.Frames.Include(f => f.Leds).FirstOrDefaultAsync(frame => frame.SceneId == sceneId && frame.OrderNr == orderNr);
-    if (frameItem == null) return Results.NotFound();
-
-    var apiLeds = frameItem.Leds?.Select(led => new ApiLed()
-    {
-        LedNr = led.LedNr,
-        ColorRed = led.ColorRed,
-        ColorGreen = led.ColorGreen,
-        ColorBlue = led.ColorBlue,
-        ColorAlpha = led.ColorAlpha
-    }).ToList() ?? new List<ApiLed>();
-    var apiItem = new ApiFrame() { OrderNr = frameItem.OrderNr, Leds = apiLeds, WaitTillNextFrame = frameItem.WaitTillNextFrame };
-    return Results.Ok(apiItem);
+    var item = await SceneFrames.ForScene(db, sceneId).Where(frame => frame.OrderNr == orderNr)
+        .WithLeds().FirstOrDefaultAsync(token);
+    return item is null ? Results.NotFound() : Results.Ok(item);
 })
     .WithName("GetFrame")
     .WithTags("Frames")
@@ -215,14 +203,12 @@ app.MapGet("/scenes/{sceneId}/frames/{orderNr}", async (LedDbContext db, int sce
     .Produces<ApiFrame>(StatusCodes.Status200OK)
     .ProducesProblem(StatusCodes.Status404NotFound);
 
-app.MapPut("/scenes/{id}", async (LedDbContext db, int id, ApiScene apiItem) =>
+app.MapPut("/scenes/{id}", async (LedDbContext db, ScenePlaybackCache playbackCache, int id, ApiScene apiItem, CancellationToken token) =>
 {
-    var item = await db.Scenes.FindAsync(id);
-    if (item == null) return Results.NotFound();
-
-    item.Name = apiItem.Name;
-
-    await db.SaveChangesAsync();
+    var updated = await db.Scenes.Where(s => s.Id == id)
+        .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.Name, apiItem.Name), token);
+    if (updated == 0) return Results.NotFound();
+    playbackCache.Invalidate();
     return Results.NoContent();
 })
     .WithName("UpdateScene")
@@ -232,13 +218,11 @@ app.MapPut("/scenes/{id}", async (LedDbContext db, int id, ApiScene apiItem) =>
     .Produces(StatusCodes.Status204NoContent)
     .ProducesProblem(StatusCodes.Status404NotFound);
 
-app.MapDelete("/scenes/{id}", async (LedDbContext db, int id) =>
+app.MapDelete("/scenes/{id}", async (LedDbContext db, ScenePlaybackCache playbackCache, int id, CancellationToken token) =>
 {
-    var item = await db.Scenes.FindAsync(id);
-    if (item == null) return Results.NotFound();
-
-    db.Scenes.Remove(item);
-    await db.SaveChangesAsync();
+    var deleted = await db.Scenes.Where(s => s.Id == id).ExecuteDeleteAsync(token);
+    if (deleted == 0) return Results.NotFound();
+    playbackCache.Invalidate();
     return Results.Ok();
 })
     .WithName("DeleteScene")
@@ -248,7 +232,7 @@ app.MapDelete("/scenes/{id}", async (LedDbContext db, int id) =>
     .Produces(StatusCodes.Status200OK)
     .ProducesProblem(StatusCodes.Status404NotFound);
 
-app.MapGet("/shows", async (LedDbContext db) =>
+app.MapGet("/shows", async (LedDbContext db, CancellationToken token) =>
 {
     var shows = new List<string>(){
         "knightrider",
@@ -259,7 +243,7 @@ app.MapGet("/shows", async (LedDbContext db) =>
         "colorwipe",
         "color"
     };
-    shows.AddRange(await db.Scenes.Select(s => s.Name).ToListAsync());
+    shows.AddRange(await db.Scenes.Select(s => s.Name).ToListAsync(token));
     return shows;
 })
     .WithName("GetShows")
@@ -269,58 +253,58 @@ app.MapGet("/shows", async (LedDbContext db) =>
     .Produces<List<string>>(StatusCodes.Status200OK);
 
 // !! ========= Animations ========= !!
-app.MapGet("/animation/{show}", async (IMemoryCache memoryCache, LedDbContext db, string show, string? color, string? blankColor, int percentage = 100, bool repeat = false, ColorOrder colorOrder = ColorOrder.RGB) =>
+app.MapGet("/animation/{show}", async (ScenePlaybackCache playbackCache, LedDbContext db, CancellationToken token,
+    string show, string? color, string? blankColor, int percentage = 100, bool repeat = false,
+    ColorOrder colorOrder = ColorOrder.RGB) =>
 {
     if (percentage < 1)
-        return Results.BadRequest($"Percentage is lower then 1 {percentage}%!");
-    cancellationTokenSource.Cancel();
-    effects.SwitchOffLeds();
-    effects.SetColorOrder(colorOrder);
+        return Results.BadRequest("Percentage must be 1 or greater.");
 
-    cancellationTokenSource = new CancellationTokenSource();
-    Task? animationTask = null;
+    Func<Animations, CancellationToken, Task> play;
     switch (show)
     {
         case "knightrider":
-            effects.SetColorOrder(ColorOrder.RGB);
-            animationTask = Task.Run(() => effects.KnightRider(cancellationTokenSource.Token, percentage));
-            break;
         case "knightrider_green":
-            effects.SetColorOrder(ColorOrder.GRB);
-            animationTask = Task.Run(() => effects.KnightRider(cancellationTokenSource.Token, percentage));
-            break;
         case "knightrider_blue":
-            effects.SetColorOrder(ColorOrder.BGR);
-            animationTask = Task.Run(() => effects.KnightRider(cancellationTokenSource.Token, percentage));
+            colorOrder = show switch
+            {
+                "knightrider_green" => ColorOrder.GRB,
+                "knightrider_blue" => ColorOrder.BGR,
+                _ => ColorOrder.RGB
+            };
+            play = (effects, playbackToken) => effects.KnightRiderAsync(playbackToken, percentage);
             break;
         case "theatrechase":
-            if (color != null && blankColor != null)
-                animationTask = Task.Run(() => effects.TheatreChase(System.Drawing.ColorTranslator.FromHtml($"#{color}"), System.Drawing.ColorTranslator.FromHtml($"#{blankColor}"), cancellationTokenSource.Token, percentage));
+            if (!TryParseColor(color, out var chaseColor) || !TryParseColor(blankColor, out var chaseBlankColor))
+                return Results.BadRequest("Theatre chase requires valid color and blankColor values.");
+            play = (effects, playbackToken) =>
+                effects.TheatreChaseAsync(chaseColor, chaseBlankColor, playbackToken, percentage);
             break;
         case "rainbow":
-            animationTask = Task.Run(() => effects.Rainbow(cancellationTokenSource.Token, percentage));
+            play = (effects, playbackToken) => effects.RainbowAsync(playbackToken, percentage);
             break;
         case "colorwipe":
-            if (color != null)
-                animationTask = Task.Run(() => effects.ColorWipe(System.Drawing.ColorTranslator.FromHtml($"#{color}"), percentage));
+            if (!TryParseColor(color, out var wipeColor))
+                return Results.BadRequest("Color wipe requires a valid color value.");
+            play = (effects, playbackToken) => effects.ColorWipeAsync(wipeColor, playbackToken, percentage);
             break;
         case "color":
-            if (color != null)
-                animationTask = Task.Run(() => effects.SetColor(System.Drawing.ColorTranslator.FromHtml($"#{color}"), ledCount));
+            if (!TryParseColor(color, out var solidColor))
+                return Results.BadRequest("Solid color requires a valid color value.");
+            play = (effects, _) =>
+            {
+                effects.SetColor(solidColor, ledCount);
+                return Task.CompletedTask;
+            };
             break;
         default:
-            var scene = await memoryCache.GetOrCreateAsync(show, async entry =>
-            {
-                entry.SlidingExpiration = TimeSpan.FromDays(1);
-                // Fetch data from database
-                return await db.Scenes.Include(s => s.Frames).ThenInclude(f => f.Leds).FirstOrDefaultAsync(scene => scene.Name == show);
-            });
-            if (scene == null) return Results.NotFound();
-
-            animationTask = Task.Run(() => effects.PlayScene(scene.Frames.OrderBy(o => o.OrderNr).ToList(), cancellationTokenSource, percentage, repeat));
+            var frames = await playbackCache.GetFramesAsync(db, show, token);
+            if (frames is null) return Results.NotFound();
+            play = (effects, playbackToken) => effects.PlaySceneAsync(frames, playbackToken, percentage, repeat);
             break;
     }
 
+    await player.StartAsync(play, colorOrder, clearFirst: show != "color", token);
     return Results.Ok();
 })
     .WithName("PlayAnimation")
@@ -334,7 +318,7 @@ app.MapGet("/animation/{show}", async (IMemoryCache memoryCache, LedDbContext db
         + "- **color**: Hex color without # (e.g. `FF0000` for red). Required for: theatrechase, colorwipe, color\n"
         + "- **blankColor**: Secondary hex color without #. Required for: theatrechase\n"
         + "- **percentage**: Speed control (1-100+). 100 = normal speed, 50 = half speed, 200 = double speed\n"
-        + "- **repeat**: Loop the animation continuously until another animation is started\n"
+        + "- **repeat**: Loop a saved scene until another animation is started\n"
         + "- **colorOrder**: LED color channel order (RGB, RBG, GRB, GBR, BRG, BGR). Default: RGB")
     .Produces(StatusCodes.Status200OK)
     .ProducesProblem(StatusCodes.Status400BadRequest)
@@ -343,59 +327,13 @@ app.MapGet("/animation/{show}", async (IMemoryCache memoryCache, LedDbContext db
 // Fallback route for SPA - serve index.html for unmatched routes
 app.MapFallbackToFile("index.html");
 
-app.Run();
+await app.RunAsync();
 
-
-async Task<IResult> SaveSceneFrame(LedDbContext db, ApiFrame apiItem, int sceneId)
+static bool TryParseColor(string? value, out Color color)
 {
-    if (apiItem.Leds == null)
-    {
-        apiItem.Leds = new List<ApiLed>();
-        for (int i = 0; i <= ledCount; i++)
-        {
-            apiItem.Leds.Add(new ApiLed()
-            {
-                LedNr = i,
-                ColorRed = 0,
-                ColorGreen = 0,
-                ColorBlue = 0,
-                ColorAlpha = 0
-            });
-        }
-    }
-
-    if (apiItem.Leds.MinBy(l => l.LedNr)?.LedNr < 0 || apiItem.Leds.MaxBy(l => l.LedNr)?.LedNr > (ledCount - 1))
-    {
-        return Results.BadRequest($"LedNr is less then 0 or greater then {ledCount - 1} there are only {ledCount} leds.");
-    }
-
-    if (await db.Frames.AnyAsync(f => f.SceneId == sceneId && f.OrderNr == apiItem.OrderNr))
-    {
-        return Results.BadRequest($"Scene {sceneId} already has a ordernr {apiItem.OrderNr}!");
-    }
-
-    Frame frameItem = new Frame()
-    {
-        SceneId = sceneId,
-        OrderNr = apiItem.OrderNr,
-        WaitTillNextFrame = apiItem.WaitTillNextFrame,
-    };
-    db.Frames.Add(frameItem);
-    await db.SaveChangesAsync();
-
-    foreach (var led in apiItem.Leds)
-    {
-        Led ledItem = new Led()
-        {
-            LedNr = led.LedNr,
-            FrameId = frameItem.Id,
-            ColorRed = led.ColorRed,
-            ColorGreen = led.ColorGreen,
-            ColorBlue = led.ColorBlue,
-            ColorAlpha = led.ColorAlpha
-        };
-        db.Leds.Add(ledItem);
-    }
-    await db.SaveChangesAsync();
-    return Results.Created($"/scenes/{sceneId}/frames/{frameItem.OrderNr}", apiItem);
+    color = default;
+    if (value is null || value.Length is not (3 or 6) || !value.All(Uri.IsHexDigit))
+        return false;
+    color = ColorTranslator.FromHtml($"#{value}");
+    return true;
 }

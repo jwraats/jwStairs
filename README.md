@@ -79,7 +79,47 @@ cp -R frontend/dist/. JW.Stairs/wwwroot/
    source ~/.bashrc
    ```
 
-### Download from Releases (Recommended)
+### Install or update as a systemd service (recommended)
+
+On Raspberry Pi OS or Debian with `armhf` or `arm64` userspace, enable SPI once and reboot so `/dev/spidev0.0` is available. If you already run JW.Stairs manually, stop that instance before installing the service.
+
+Run this command to install or update from the latest published release. On a minimal Debian image, install `curl` first with `sudo apt-get install curl`.
+
+```bash
+( installer=$(mktemp) && trap 'rm -f -- "$installer"' EXIT \
+  && curl -fsSL https://raw.githubusercontent.com/jwraats/jwStairs/main/scripts/install-debian.sh -o "$installer" \
+  && sudo bash "$installer" )
+```
+
+The installer selects a Bookworm (Debian 12) or Trixie (Debian 13) release archive for your installed userspace. Trixie is the supported Debian target for .NET 11. The installer creates `jwstairs.service`, starts it under a dedicated account with SPI access, and enables it at boot. Packages go under `/opt/jwstairs`, and the service keeps scenes in `/var/lib/jwstairs/ledTemp.db` across updates. It checks that the API responds before reporting success.
+
+Open `http://<pi-ip>:5001` for the controller or `http://<pi-ip>:5001/docs` for the API. These commands manage the service.
+
+```bash
+sudo systemctl status jwstairs.service
+sudo journalctl -u jwstairs.service -f
+sudo systemctl restart jwstairs.service
+sudo systemctl enable --now jwstairs.service
+```
+
+To override settings, create `/etc/default/jwstairs` and restart the service. For example, set `JWStairs__LedCount=710` for the strip length. If you change `ASPNETCORE_URLS`, also set `JWSTAIRS_HEALTH_URL` to the matching local `/shows` URL.
+
+To import scenes from a previous manual install, stop the old app and the new service, then back up the old database and restore it into the service's data directory. This replaces any scenes already stored by the new service. Adjust the old path to match your install.
+
+```bash
+sudo apt-get install sqlite3
+(
+  set -e
+  backup=$(mktemp "$HOME/jwstairs-scenes.XXXXXXXX")
+  sqlite3 -readonly "$HOME/jw-stairs/ledTemp.db" ".backup '$backup'"
+  sudo systemctl stop jwstairs.service
+  sudo sqlite3 /var/lib/jwstairs/ledTemp.db ".restore '$backup'"
+  sudo chown jwstairs /var/lib/jwstairs/ledTemp.db
+  sudo systemctl start jwstairs.service
+)
+```
+
+### Download from Releases (manual)
 
 The easiest way to deploy is to download the pre-built release artifacts:
 
@@ -155,9 +195,10 @@ The API provides endpoints for LED control and scene management. Access the Swag
 | Endpoint | Method | Description |
 |----------|--------|-------------|
 | `/scenes/{sceneId}/frames` | GET | Get all frames for a scene |
+| `/scenes/{sceneId}/frames/preview` | GET | Get each frame's LED count and up to its first 10 LEDs |
 | `/scenes/{sceneId}/frames/{orderNr}` | GET | Get a specific frame by order number |
 | `/scenes/{sceneId}/frame` | POST | Add a single frame to a scene |
-| `/scenes/{sceneId}/frames` | POST | Add multiple frames to a scene |
+| `/scenes/{sceneId}/frames` | POST | Add multiple frames to a scene in one atomic batch |
 
 ### Shows & Animations
 
@@ -183,13 +224,13 @@ The API provides endpoints for LED control and scene management. Access the Swag
 | `color` | string | Hex color code (e.g., `FF0000` for red) |
 | `blankColor` | string | Hex color code for blank spaces in theatre chase |
 | `percentage` | int | Speed percentage (100 = normal, >100 = faster, <100 = slower) |
-| `repeat` | bool | Whether to repeat the animation continuously |
+| `repeat` | bool | Whether to loop a saved scene until another show starts |
 | `colorOrder` | enum | Color order: `RGB`, `RBG`, `GRB`, `GBR`, `BRG`, `BGR` |
 
 ## Troubleshooting
 
 - **SPI Data Transfer Error**:
-  If you encounter the error `Error 90 performing SPI data transfer`, increase the SPI buffer size by adding `spidev.bufsiz=65536` to `/boot/cmdline.txt`.
+  If you encounter the error `Error 90 performing SPI data transfer`, add `spidev.bufsiz=65536` to the existing single line in `/boot/firmware/cmdline.txt` (`/boot/cmdline.txt` on older images), then reboot. A full update of 710 LEDs requires a 6,420-byte SPI transfer.
 
 - **System library errors**
   Check the Debian version with `cat /etc/os-release` and the glibc version with `ldd --version`. For a supported .NET 11 deployment, use Raspberry Pi OS Trixie and the archive matching your system architecture. [Raspberry Pi OS upgrade documentation](https://www.raspberrypi.com/documentation/computers/os.html#updating-and-upgrading-raspberry-pi-os)

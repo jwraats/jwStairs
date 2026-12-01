@@ -16,8 +16,8 @@ export async function getScenes() {
   return handleResponse(response)
 }
 
-export async function getScene(id) {
-  const response = await fetch(`${API_BASE}/scenes/${id}`)
+export async function getScene(id, signal) {
+  const response = await fetch(`${API_BASE}/scenes/${id}`, { signal })
   return handleResponse(response)
 }
 
@@ -49,6 +49,11 @@ export async function deleteScene(id) {
 // Frames API
 export async function getFrames(sceneId) {
   const response = await fetch(`${API_BASE}/scenes/${sceneId}/frames`)
+  return handleResponse(response)
+}
+
+export async function getFramePreviews(sceneId, signal) {
+  const response = await fetch(`${API_BASE}/scenes/${sceneId}/frames/preview`, { signal })
   return handleResponse(response)
 }
 
@@ -90,7 +95,7 @@ export async function playAnimation(show, options = {}) {
   if (options.colorOrder) params.append('colorOrder', options.colorOrder)
 
   const queryString = params.toString()
-  const url = `${API_BASE}/animation/${show}${queryString ? '?' + queryString : ''}`
+  const url = `${API_BASE}/animation/${encodeURIComponent(show)}${queryString ? '?' + queryString : ''}`
   const response = await fetch(url)
   return handleResponse(response)
 }
