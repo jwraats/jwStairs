@@ -12,6 +12,7 @@ import { RouterLink, RouterView } from 'vue-router'
       <nav class="main-nav">
         <RouterLink to="/">Animations</RouterLink>
         <RouterLink to="/scenes">Scenes</RouterLink>
+        <RouterLink to="/led-layout">LED Layout</RouterLink>
       </nav>
     </header>
 
@@ -56,6 +57,8 @@ import { RouterLink, RouterView } from 'vue-router'
 
 .main-nav {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 1rem;
 }
 
@@ -93,6 +96,10 @@ import { RouterLink, RouterView } from 'vue-router'
   
   .main-content {
     padding: 1rem;
+  }
+
+  .main-nav {
+    gap: 0.25rem;
   }
 }
 </style>

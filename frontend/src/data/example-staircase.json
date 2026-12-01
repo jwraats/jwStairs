@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "name": "14-step staircase with a right turn",
+  "coordinateSystem": {
+    "unit": "bottom_step_led_span",
+    "unitDefinition": "1 unit is the distance from the first to the last LED of step 1 (LED 0 to LED 47). Multiply XYZ by this measured distance in cm to get cm.",
+    "origin": "LED 0, the left endpoint of step 1",
+    "x": "Right when facing up the lower flight",
+    "y": "Forward along the lower flight",
+    "z": "Up"
+  },
+  "notes": "Estimated from the documented installation. Measure the bottom LED span to scale the coordinates, then verify the strips on the turn.",
+  "steps": [
+    {"step":1,"leftLed":0,"rightLed":47,"left":{"x":0,"y":0,"z":0},"right":{"x":1,"y":0,"z":0},"verified":false},
+    {"step":2,"leftLed":97,"rightLed":48,"left":{"x":0,"y":0.21906,"z":0.22554},"right":{"x":1,"y":0.21906,"z":0.22554},"verified":false},
+    {"step":3,"leftLed":98,"rightLed":147,"left":{"x":0,"y":0.43812,"z":0.45108},"right":{"x":1,"y":0.43812,"z":0.45108},"verified":false},
+    {"step":4,"leftLed":198,"rightLed":148,"left":{"x":0,"y":0.65718,"z":0.67662},"right":{"x":1,"y":0.65718,"z":0.67662},"verified":false},
+    {"step":5,"leftLed":199,"rightLed":248,"left":{"x":0,"y":0.87623,"z":0.90216},"right":{"x":1,"y":0.87623,"z":0.90216},"verified":false},
+    {"step":6,"leftLed":298,"rightLed":249,"left":{"x":0,"y":1.09529,"z":1.1277},"right":{"x":1,"y":1.09529,"z":1.1277},"verified":false},
+    {"step":7,"leftLed":299,"rightLed":347,"left":{"x":0,"y":1.31435,"z":1.35324},"right":{"x":1,"y":1.31435,"z":1.35324},"verified":false},
+    {"step":8,"leftLed":397,"rightLed":348,"left":{"x":-0.01128,"y":1.60889,"z":1.57878},"right":{"x":0.99526,"y":1.32126,"z":1.57878},"verified":false},
+    {"step":9,"leftLed":398,"rightLed":451,"left":{"x":-0.00574,"y":1.9546,"z":1.80431},"right":{"x":1.0053,"y":1.34009,"z":1.80431},"verified":false},
+    {"step":10,"leftLed":505,"rightLed":452,"left":{"x":0.19804,"y":2.18164,"z":2.02985},"right":{"x":1.01717,"y":1.35051,"z":2.02985},"verified":false},
+    {"step":11,"leftLed":506,"rightLed":559,"left":{"x":0.4112,"y":2.42516,"z":2.25539},"right":{"x":1.0359,"y":1.3666,"z":2.25539},"verified":false},
+    {"step":12,"leftLed":609,"rightLed":560,"left":{"x":0.71862,"y":2.51399,"z":2.48093},"right":{"x":1.04425,"y":1.38865,"z":2.48093},"verified":false},
+    {"step":13,"leftLed":610,"rightLed":658,"left":{"x":1.02062,"y":2.55836,"z":2.70647},"right":{"x":1.03222,"y":1.41217,"z":2.70647},"verified":false},
+    {"step":14,"leftLed":659,"rightLed":709,"left":{"x":1.26175,"y":2.59354,"z":2.93201},"right":{"x":1.29973,"y":1.4113,"z":2.93201},"verified":false}
+  ]
+}

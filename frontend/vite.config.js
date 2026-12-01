@@ -17,6 +17,10 @@ export default defineConfig({
   },
   server: {
     proxy: {
+      '/api/led-layout': {
+        target: 'http://localhost:5001',
+        changeOrigin: true,
+      },
       '/scenes': {
         target: 'http://localhost:5001',
         changeOrigin: true,

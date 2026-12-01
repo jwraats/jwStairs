@@ -55,7 +55,9 @@ var app = builder.Build();
 
 await using (var scope = app.Services.CreateAsyncScope())
 {
-    await scope.ServiceProvider.GetRequiredService<LedDbContext>().Database.EnsureCreatedAsync();
+    var db = scope.ServiceProvider.GetRequiredService<LedDbContext>();
+    await db.Database.EnsureCreatedAsync();
+    await LedLayouts.EnsureTableAsync(db);
 }
 
 // Serve static files from wwwroot (for production frontend)
@@ -106,6 +108,24 @@ using SpiDevice spi = jwStairsSettings.SimulateSpi
 var ledCount = jwStairsSettings.LedCount;
 await using var player = new AnimationPlayer(new Animations(new Ws2812b(spi, ledCount), ledCount),
     app.Services.GetRequiredService<ILogger<AnimationPlayer>>());
+
+app.MapGet("/api/led-layout", async (LedDbContext db, CancellationToken token) =>
+{
+    var layout = await LedLayouts.ReadAsync(db, token);
+    return layout is null ? Results.NoContent() : Results.Ok(layout);
+})
+    .WithTags("LED Layout")
+    .WithSummary("Read the controller's saved staircase positions")
+    .Produces<ControllerLedLayout>()
+    .Produces(StatusCodes.Status204NoContent);
+
+app.MapPut("/api/led-layout", (LedDbContext db, ControllerLedLayout layout, CancellationToken token) =>
+    LedLayouts.SaveAsync(db, layout, ledCount, token))
+    .WithTags("LED Layout")
+    .WithSummary("Save endpoint coordinates using the current layout revision")
+    .Produces<ControllerLedLayout>()
+    .Produces(StatusCodes.Status400BadRequest)
+    .Produces(StatusCodes.Status409Conflict);
 
 app.MapGet("/scenes", async (LedDbContext db, CancellationToken token) =>
     await db.Scenes.Select(s => new ApiScene { Id = s.Id, Name = s.Name }).ToListAsync(token))

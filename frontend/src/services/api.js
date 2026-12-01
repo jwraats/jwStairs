@@ -10,9 +10,24 @@ async function handleResponse(response) {
   return text ? JSON.parse(text) : null
 }
 
+export async function getControllerLayout(signal) {
+  return handleResponse(await fetch(`${API_BASE}/api/led-layout`, { signal, cache: 'no-store' }))
+}
+
+export async function putControllerLayout(layout, revision) {
+  const response = await fetch(`${API_BASE}/api/led-layout`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ layout, revision }),
+    signal: AbortSignal.timeout(10000),
+  })
+  if (response.status === 409) return null
+  return handleResponse(response)
+}
+
 // Scenes API
-export async function getScenes() {
-  const response = await fetch(`${API_BASE}/scenes`)
+export async function getScenes(signal) {
+  const response = await fetch(`${API_BASE}/scenes`, { signal })
   return handleResponse(response)
 }
 
@@ -47,8 +62,8 @@ export async function deleteScene(id) {
 }
 
 // Frames API
-export async function getFrames(sceneId) {
-  const response = await fetch(`${API_BASE}/scenes/${sceneId}/frames`)
+export async function getFrames(sceneId, signal) {
+  const response = await fetch(`${API_BASE}/scenes/${sceneId}/frames`, { signal })
   return handleResponse(response)
 }
 
