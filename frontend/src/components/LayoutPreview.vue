@@ -1,102 +1,133 @@
 <script setup>
-import { computed, ref, watchEffect } from 'vue'
-import { expandLeds } from '@/services/ledLayout'
+import { computed, ref } from 'vue'
 
-const props = defineProps(['steps', 'activeStep'])
-const canvas = ref(null)
-const view = ref('orbit')
-const angle = ref(30)
-const leds = computed(() => expandLeds(props.steps))
-const views = [
-  { value: 'orbit', label: '3D' }, { value: 'top', label: 'Top · XY' },
-  { value: 'front', label: 'Front · XZ' }, { value: 'side', label: 'Side · YZ' },
-]
+const props = defineProps(['steps', 'activeStep', 'activeLed'])
+const emit = defineEmits(['select'])
+const angle = ref(28)
+const secondaryView = ref('orbit')
+const width = 480
+const height = 340
 
-function projector() {
-  if (view.value === 'top') return ({ x, y }) => [x, -y]
-  if (view.value === 'front') return ({ x, z }) => [x, -z]
-  if (view.value === 'side') return ({ y, z }) => [y, -z]
-
+const projections = computed(() => {
   const radians = angle.value * Math.PI / 180
   const cos = Math.cos(radians)
   const sin = Math.sin(radians)
-  return ({ x, y, z }) => [x * cos + y * sin, (x * sin - y * cos) * 0.46 - z * 0.89]
-}
-
-watchEffect(() => {
-  if (!canvas.value) return
-  const { width, height } = canvas.value
-  const ctx = canvas.value.getContext('2d')
-  const project = projector()
-  const points = leds.value.map(led => project(led))
-  const x = points.map(point => point[0])
-  const y = points.map(point => point[1])
-  const centerX = (Math.min(...x) + Math.max(...x)) / 2
-  const centerY = (Math.min(...y) + Math.max(...y)) / 2
-  const scale = Math.min((width - 100) / Math.max(1, Math.max(...x) - Math.min(...x)),
-    (height - 82) / Math.max(1, Math.max(...y) - Math.min(...y)))
-  const toCanvas = ([x, y]) => [width / 2 + (x - centerX) * scale, height / 2 + (y - centerY) * scale]
-
-  ctx.clearRect(0, 0, width, height)
-  ctx.beginPath()
-  for (let x = 0; x <= width; x += 32) {
-    ctx.moveTo(x, 0)
-    ctx.lineTo(x, height)
+  return {
+    top: ({ x, y }) => [x, -y],
+    orbit: ({ x, y, z }) => [x * cos + y * sin, (x * sin - y * cos) * 0.4 - z * 0.92],
+    front: ({ x, z }) => [x, -z],
+    side: ({ y, z }) => [y, -z],
   }
-  for (let y = 0; y <= height; y += 32) {
-    ctx.moveTo(0, y)
-    ctx.lineTo(width, y)
-  }
-  ctx.strokeStyle = '#262b40'
-  ctx.stroke()
+})
 
-  const active = []
-  leds.value.forEach((led, index) => {
-    const [x, y] = toCanvas(points[index])
-    if (led.step === props.activeStep) {
-      active.push([x, y])
-    } else {
-      ctx.fillStyle = props.steps[led.step - 1].verified ? '#9aebcb' : '#8b94be'
-      ctx.beginPath()
-      ctx.arc(x, y, 1.65, 0, Math.PI * 2)
-      ctx.fill()
-    }
+function makeDiagram(view, title, labels) {
+  const project = projections.value[view]
+  const points = props.steps.flatMap(step => [project(step.left), project(step.right)])
+  const xs = points.map(([x]) => x)
+  const ys = points.map(([, y]) => y)
+  const lowX = Math.min(...xs)
+  const lowY = Math.min(...ys)
+  const highX = Math.max(...xs)
+  const highY = Math.max(...ys)
+  const scale = Math.min((width - 100) / ((highX - lowX) || 1), (height - 46) / ((highY - lowY) || 1))
+  const place = ([x, y]) => [width / 2 + (x - (lowX + highX) / 2) * scale,
+    height / 2 + (y - (lowY + highY) / 2) * scale]
+  const rows = props.steps.map((step, index) => {
+    const [left, right] = points.slice(index * 2, index * 2 + 2).map(place)
+    const isTurn = Math.abs(step.right.y - step.left.y) > 0.1 * Math.abs(step.right.x - step.left.x)
+    const showNumber = step.step === props.activeStep || index === 0 || index === props.steps.length - 1 || index % 2 === 0
+    return { number: step.step, left, right, isTurn, showNumber }
   })
 
-  ctx.fillStyle = '#99f6e4'
-  for (const [x, y] of active) {
-    ctx.beginPath()
-    ctx.arc(x, y, 2.5, 0, Math.PI * 2)
-    ctx.fill()
+  return {
+    view, title, labels, rows,
+    activeLed: props.activeLed && place(project(props.activeLed)),
+    edges: ['left', 'right'].map(side => rows.map(row => row[side].join(',')).join(' ')),
   }
+}
 
-  const selected = props.steps[props.activeStep - 1]
-  ctx.font = 'bold 15px system-ui'
-  ctx.textAlign = 'center'
-  for (const [label, point] of [['L', selected.left], ['R', selected.right]]) {
-    const [x, y] = toCanvas(project(point))
-    ctx.fillText(`${selected.step}${label}`, x, y - 10)
-  }
-}, { flush: 'post' })
+const diagrams = computed(() => [
+  makeDiagram('top', 'Top view', { horizontal: 'X+', vertical: 'Y+' }),
+  secondaryView.value === 'orbit'
+    ? makeDiagram('orbit', '3D view', { vertical: 'Z+' })
+    : makeDiagram(secondaryView.value, secondaryView.value === 'front' ? 'Front view' : 'Side view', {
+      horizontal: secondaryView.value === 'front' ? 'X+' : 'Y+', vertical: 'Z+',
+    }),
+])
 </script>
 
 <template>
-  <div class="preview-buttons" role="group" aria-label="Preview view">
-    <button v-for="option in views" :key="option.value" type="button"
-      :aria-pressed="view === option.value" @click="view = option.value">{{ option.label }}</button>
+  <div class="diagrams">
+    <figure v-for="diagram in diagrams" :key="diagram.view" class="diagram">
+      <figcaption class="diagram-heading">
+        <h3>{{ diagram.title }}</h3>
+        <select v-if="diagram.view !== 'top'" v-model="secondaryView" aria-label="Right diagram projection">
+          <option value="orbit">3D</option>
+          <option value="front">Front · XZ</option>
+          <option value="side">Side · YZ</option>
+        </select>
+      </figcaption>
+      <svg :viewBox="`0 0 ${width} ${height}`" role="group" :aria-label="`${diagram.title} LED map`">
+        <g aria-hidden="true">
+          <line v-for="row in 6" :key="row" class="grid-line" x1="10" :x2="width - 10"
+            :y1="row * 50" :y2="row * 50" />
+          <polyline v-for="(edge, index) in diagram.edges" :key="index" :points="edge" class="edge" />
+          <path :d="diagram.labels.horizontal ? 'M34 296 V264 M34 296 H66' : 'M34 296 V264'" class="axes" />
+          <text x="34" y="258" text-anchor="middle" class="axis-label">{{ diagram.labels.vertical }}</text>
+          <text v-if="diagram.labels.horizontal" x="72" y="300" class="axis-label">{{ diagram.labels.horizontal }}</text>
+        </g>
+        <g v-for="row in diagram.rows" :key="row.number" class="strip"
+          :class="{ turn: row.isTurn, active: row.number === activeStep }"
+          tabindex="0" role="button" :aria-label="`Step ${row.number}`" :aria-pressed="row.number === activeStep"
+          @click="emit('select', row.number)" @keydown.enter.prevent="emit('select', row.number)"
+          @keydown.space.prevent="emit('select', row.number)">
+          <line class="hit-area" :x1="row.left[0]" :y1="row.left[1]" :x2="row.right[0]" :y2="row.right[1]" />
+          <line class="strip-line" :x1="row.left[0]" :y1="row.left[1]" :x2="row.right[0]" :y2="row.right[1]" />
+          <circle class="left-end" :cx="row.left[0]" :cy="row.left[1]" r="3.5" />
+          <circle class="right-end" :cx="row.right[0]" :cy="row.right[1]" r="3.5" />
+          <text v-if="row.showNumber" class="step-number" :x="row.left[0] - 11" :y="row.left[1] + 4"
+            text-anchor="end">{{ row.number }}</text>
+        </g>
+        <circle v-if="diagram.activeLed" class="selected-led" aria-hidden="true"
+          :cx="diagram.activeLed[0]" :cy="diagram.activeLed[1]" r="5" />
+      </svg>
+      <label v-if="diagram.view === 'orbit'" class="orbit">
+        Rotate 3D view <input v-model.number="angle" type="range" min="-180" max="180" />
+      </label>
+    </figure>
   </div>
-  <canvas ref="canvas" width="720" height="448" role="img"
-    :aria-label="`LED layout with step ${activeStep} highlighted`" />
-  <label v-if="view === 'orbit'" class="orbit">
-    Rotate view <input v-model.number="angle" type="range" min="-180" max="180" />
-  </label>
+  <div class="legend">
+    <span><i class="left-end" />Left when walking up</span>
+    <span><i class="right-end" />Right when walking up</span>
+    <span v-if="activeLed"><i class="legend-led" />LED {{ activeLed.ledNr }}</span>
+  </div>
 </template>
 
 <style scoped>
-.preview-buttons { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.7rem; }
-button { padding: 0.3rem 0.65rem; border: 1px solid #484e6b; border-radius: 6px; background: #20243b; color: #e2e8f0; cursor: pointer; }
-button[aria-pressed="true"] { color: #b7faeb; border-color: #5aae9e; background: #203d41; }
-canvas { display: block; width: 100%; height: auto; background: #111424; border-radius: 10px; }
-.orbit { display: flex; align-items: center; flex-wrap: wrap; gap: 0.7rem; margin-top: 0.55rem; font-size: 0.875rem; color: #bbc4d7; }
-input { flex: 1; accent-color: #99f6e4; }
+.diagrams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.diagram { min-width: 0; border-radius: 10px; padding: 0.7rem 0.9rem; background: #172238; }
+.diagram-heading { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-height: 2rem; }
+h3 { font-size: 1.05rem; }
+select { max-width: 55%; border: 1px solid #495a75; border-radius: 6px; background: #142037; color: #e7eefb; padding: 0.25rem 0.4rem; }
+svg { display: block; width: 100%; max-height: 375px; }
+.grid-line { stroke: #2b3a52; }
+.edge { fill: none; stroke: #526882; stroke-width: 1.5; }
+.axes { fill: none; stroke: #afbdd5; }
+.axis-label, .step-number { fill: #c8d6ed; font-size: 12px; pointer-events: none; }
+.step-number { paint-order: stroke; stroke: #172238; stroke-width: 3px; }
+.strip { cursor: pointer; }
+.hit-area { stroke: transparent; stroke-width: 15; }
+.strip-line { stroke: #65d7df; stroke-width: 3.2; stroke-linecap: round; }
+.turn .strip-line { stroke: #b29cf8; }
+.strip:hover .strip-line, .strip:focus-visible .strip-line, .strip.active .strip-line { stroke: #f0f7ff; stroke-width: 4; }
+.left-end { fill: #f27b8a; background: #f27b8a; }
+.right-end { fill: #8aafff; background: #8aafff; }
+.selected-led { fill: #f3fbff; stroke: #19273f; stroke-width: 2; pointer-events: none; }
+.orbit, .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 0.7rem; font-size: 0.875rem; color: #c2cde1; }
+.orbit input { flex: 1; accent-color: #9deff2; }
+.legend { margin-top: 0.75rem; column-gap: 1.1rem; }
+.legend span { display: inline-flex; gap: 0.4rem; align-items: center; }
+.legend i { width: 0.55rem; height: 0.55rem; border-radius: 100%; }
+.legend-led { background: #f3fbff; }
+@media (max-width: 650px) { .diagrams { grid-template-columns: minmax(0, 1fr); } }
 </style>

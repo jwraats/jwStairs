@@ -2,20 +2,22 @@
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import LayoutPhoto from '@/components/LayoutPhoto.vue'
 import LayoutPreview from '@/components/LayoutPreview.vue'
-import { playAnimation } from '@/services/api'
+import { getControllerLayout, playAnimation, putControllerLayout } from '@/services/api'
 import {
-  axes, exampleStaircase, exportLayout, hasLength, importLayout, RELATIVE_UNIT,
-  scaleLayoutToCm, sides, starterSteps,
+  axes, exampleStaircase, exportLayout, geometryLayout, hasLength, importLayout, positionForLed,
+  RELATIVE_UNIT, scaleLayoutToCm, sides, supportsPositionMarkers,
 } from '@/services/ledLayout'
 import { openLayoutStorage, readLayout, writeLayout } from '@/services/ledLayoutStorage'
 import { calibrationMinutes, getStepMarkers } from '@/services/ledPositionMarkers'
 import { playPositionMarkers } from '@/services/playPositionMarkers'
 
-const steps = ref(starterSteps())
-const unit = ref('cm')
+const example = importLayout(exampleStaircase)
+const steps = ref(example.steps)
+const unit = ref(example.unit)
 const measuredSpan = ref('')
 const photos = shallowRef([])
 const stepNumber = ref(1)
+const ledAddress = ref(steps.value[0].leftLed)
 const photoId = ref(null)
 const side = ref('left')
 const photoCanvas = ref(null)
@@ -24,15 +26,24 @@ const busy = ref(false)
 const error = ref('')
 const status = ref('')
 const storageError = ref('')
+const controllerBusy = ref(false)
+const controllerError = ref('')
+const controllerNotice = ref('')
+const revision = ref(0)
+const dirty = ref(false)
 const markersBusy = ref(false)
 const markersMessage = ref('')
 const markersError = ref('')
 const photoLimit = 3
 let db
 let disposed = false
+let editCount = 0
 
 const step = computed(() => steps.value[stepNumber.value - 1])
-const stepMarkers = computed(() => getStepMarkers(step.value))
+const markersSupported = computed(() => supportsPositionMarkers(steps.value))
+const stepMarkers = computed(() => markersSupported.value ? getStepMarkers(step.value) : [])
+const ledCount = computed(() => steps.value.reduce((sum, item) => sum + Math.abs(item.rightLed - item.leftLed) + 1, 0))
+const selectedLed = computed(() => positionForLed(step.value, ledAddress.value))
 const unitLabel = computed(() => unit.value === RELATIVE_UNIT ? 'strip spans' : 'cm')
 const photo = computed(() => photos.value.find(item => item.id === photoId.value))
 const verified = computed(() => steps.value.filter(item => item.verified).length)
@@ -51,6 +62,8 @@ onMounted(async () => {
     if (saved && !disposed) {
       steps.value = saved.steps
       unit.value = saved.unit ?? 'cm'
+      revision.value = saved.revision ?? 0
+      dirty.value = saved.dirty ?? true
       photos.value = saved.photos
       photoId.value = photos.value[0]?.id ?? null
       selectStep(1)
@@ -60,6 +73,7 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
+  if (!disposed) await loadController(false)
 })
 
 onUnmounted(() => {
@@ -70,7 +84,9 @@ onUnmounted(() => {
 async function save() {
   try {
     if (!db) throw new Error('Browser storage is unavailable.')
-    await writeLayout(db, steps.value, photos.value, unit.value)
+    await writeLayout(db, {
+      steps: steps.value, photos: photos.value, unit: unit.value, revision: revision.value, dirty: dirty.value,
+    })
     storageError.value = ''
   } catch {
     storageError.value = 'Changes could not be saved in this browser. Download the layout to keep a copy.'
@@ -79,8 +95,90 @@ async function save() {
 
 function selectStep(number) {
   stepNumber.value = number
+  ledAddress.value = step.value.leftLed
   const marks = photo.value?.marks[number]
   side.value = marks?.left && !marks.right ? 'right' : 'left'
+}
+
+function selectLed(event) {
+  const address = event.target.valueAsNumber
+  const owner = Number.isInteger(address) && steps.value.find(item =>
+    address >= Math.min(item.leftLed, item.rightLed) && address <= Math.max(item.leftLed, item.rightLed))
+  if (!owner) {
+    event.target.value = ledAddress.value
+    return
+  }
+  selectStep(owner.step)
+  ledAddress.value = address
+}
+
+function applyGeometry(layout) {
+  steps.value = layout.steps
+  unit.value = layout.unit
+  measuredSpan.value = ''
+  selectStep(Math.min(stepNumber.value, steps.value.length))
+}
+
+async function loadController(manual) {
+  const editsAtStart = editCount
+  controllerBusy.value = true
+  controllerError.value = ''
+  controllerNotice.value = ''
+  try {
+    const saved = await getControllerLayout(AbortSignal.timeout(7000))
+    if (disposed) return
+    if (!saved) {
+      if (revision.value) dirty.value = true
+      revision.value = 0
+      if (manual) controllerNotice.value = 'The controller has no saved layout yet.'
+      return
+    }
+    if ((!manual && dirty.value) || editsAtStart !== editCount) {
+      if (saved.revision !== revision.value) {
+        controllerNotice.value = 'The controller has a different saved layout. Your browser draft is open.'
+      }
+      return
+    }
+    applyGeometry(importLayout(saved.layout))
+    revision.value = saved.revision
+    dirty.value = false
+    if (manual) controllerNotice.value = 'Loaded saved positions from the controller.'
+    await save()
+  } catch (reason) {
+    controllerError.value = manual ? reason.message : 'Controller positions are unavailable. You can keep editing this browser draft.'
+  } finally {
+    controllerBusy.value = false
+  }
+}
+
+async function saveController() {
+  const editsAtStart = editCount
+  controllerBusy.value = true
+  controllerError.value = ''
+  controllerNotice.value = ''
+  try {
+    const layout = geometryLayout(steps.value, unit.value)
+    const saved = await putControllerLayout(layout, revision.value)
+    if (!saved) {
+      controllerError.value = 'Saved positions changed on the controller. Export this draft if needed, then load the saved positions.'
+      return
+    }
+    revision.value = saved.revision
+    dirty.value = editsAtStart !== editCount
+    controllerNotice.value = 'Positions saved on the controller.'
+    await save()
+  } catch (reason) {
+    controllerError.value = reason.message
+  } finally {
+    controllerBusy.value = false
+  }
+}
+
+function saveGeometryEdit() {
+  editCount++
+  dirty.value = true
+  controllerNotice.value = ''
+  return save()
 }
 
 function selectPhoto(id) {
@@ -175,16 +273,13 @@ function setCoordinate(endpoint, axis, event) {
   if (step.value[endpoint][axis] === value) return
   step.value[endpoint][axis] = value
   step.value.verified = false
-  save()
+  saveGeometryEdit()
 }
 
-async function setLayout(layout, message) {
-  const imported = importLayout(layout)
-  steps.value = imported.steps
-  unit.value = imported.unit
-  measuredSpan.value = ''
+async function setLayout(layout, message, expectedSteps) {
+  applyGeometry(importLayout(layout, expectedSteps))
   status.value = message
-  await save()
+  await saveGeometryEdit()
 }
 
 async function loadExample() {
@@ -199,7 +294,7 @@ async function applyScale() {
     steps.value = scaleLayoutToCm(steps.value, measuredSpan.value)
     unit.value = 'cm'
     status.value = 'XYZ coordinates scaled to centimeters. Check the estimated endpoints before marking them verified.'
-    await save()
+    await saveGeometryEdit()
   } catch (reason) {
     error.value = reason.message
   }
@@ -255,7 +350,7 @@ async function uploadLayout(event) {
     if (file.size > 2 * 1024 * 1024) throw new Error('The layout JSON must be under 2 MB.')
     const layout = JSON.parse(await file.text())
     if (disposed) return
-    await setLayout(layout, 'XYZ coordinates imported.')
+    await setLayout(layout, 'XYZ coordinates imported.', steps.value)
   } catch (reason) {
     error.value = reason instanceof SyntaxError ? 'The file does not contain valid JSON.' : reason.message
   } finally {
@@ -271,7 +366,7 @@ async function uploadLayout(event) {
         <h1>LED Layout</h1>
         <p>Map your staircase in 3D and share the LED positions for custom shows.</p>
       </div>
-      <p class="summary"><strong>{{ verified }}/{{ steps.length }}</strong> steps verified · 710 LEDs</p>
+      <p class="summary"><strong>{{ verified }}/{{ steps.length }}</strong> steps verified · {{ ledCount }} LEDs</p>
     </div>
 
     <p v-if="loading" role="status">Loading layout…</p>
@@ -280,7 +375,32 @@ async function uploadLayout(event) {
       <p v-if="error" class="notice" role="alert">{{ error }}</p>
       <p v-if="status" class="status" role="status">{{ status }}</p>
 
-      <section class="panel marker-panel" aria-labelledby="marker-heading">
+      <section class="panel spatial-map" aria-labelledby="preview-heading">
+        <div class="panel-heading">
+          <div>
+            <h2 id="preview-heading">Staircase LED map</h2>
+            <p class="caption">{{ dirty ? 'Browser draft' : revision ? 'Saved on the controller' : 'Staircase example' }} · {{ unitLabel }}</p>
+          </div>
+          <div class="export-actions">
+            <button type="button" class="primary" :disabled="controllerBusy || !!invalidStep" @click="saveController">Save positions to controller</button>
+            <button type="button" :disabled="controllerBusy" @click="loadController(true)">Load saved positions</button>
+          </div>
+        </div>
+        <p v-if="controllerError" class="notice" aria-live="polite">{{ controllerError }}</p>
+        <p v-if="controllerNotice" class="status" aria-live="polite">{{ controllerNotice }}</p>
+        <LayoutPreview :steps="steps" :active-step="stepNumber" :active-led="selectedLed" @select="selectStep" />
+        <div class="led-inspector">
+          <label for="led-address">LED address</label>
+          <input id="led-address" type="number" min="0" :max="ledCount - 1" :value="ledAddress" @change="selectLed" />
+          <dl aria-label="Selected LED position">
+            <template v-for="axis in axes" :key="axis">
+              <dt>{{ axis.toUpperCase() }}</dt><dd>{{ selectedLed[axis] }}</dd>
+            </template>
+          </dl>
+        </div>
+      </section>
+
+      <section v-if="markersSupported" class="panel marker-panel" aria-labelledby="marker-heading">
         <div>
           <h2 id="marker-heading">Color markers for photos</h2>
           <p>Red and blue mark the left and right ends when walking up. Two colors in between identify the step. Photograph from the bottom and from the landing with some steps visible in both views.</p>
@@ -343,14 +463,8 @@ async function uploadLayout(event) {
             </div>
           </fieldset>
           <p v-if="!hasLength(step)" class="notice" role="alert">These endpoints need distinct XYZ positions.</p>
-          <label class="verify"><input v-model="step.verified" type="checkbox" :disabled="!hasLength(step) || unit === RELATIVE_UNIT" @change="save" />
+          <label class="verify"><input v-model="step.verified" type="checkbox" :disabled="!hasLength(step) || unit === RELATIVE_UNIT" @change="saveGeometryEdit" />
             I’ve checked these XYZ measurements</label>
-        </section>
-
-        <section class="panel preview" aria-labelledby="preview-heading">
-          <h2 id="preview-heading">Spatial preview</h2>
-          <LayoutPreview :steps="steps" :active-step="stepNumber" />
-          <p class="caption">The selected step is highlighted. LEDs are spaced evenly between its endpoints.</p>
         </section>
 
         <section class="panel reference" aria-labelledby="reference-heading">
@@ -397,7 +511,7 @@ async function uploadLayout(event) {
               Import XYZ from JSON
             </label>
           </div>
-          <p class="caption">Photos and edits are saved in this browser. Import replaces the step coordinates using the same wiring.</p>
+          <p class="caption">Photos and drafts stay in this browser. Save positions to share the XYZ map through the controller.</p>
         </section>
       </div>
     </template>
@@ -414,6 +528,13 @@ p { color: #b7c1d6; }
 .workspace { display: grid; grid-template-columns: minmax(295px, 0.76fr) minmax(0, 1.24fr); gap: 1rem; align-items: start; }
 .panel { background: #1a1a2e; padding: 1.15rem; border: 1px solid #333750; border-radius: 14px; min-width: 0; }
 .panel h2 { font-size: 1.2rem; margin: 0 0 0.65rem; color: #f0f3ff; }
+.spatial-map { margin-bottom: 1rem; }
+.led-inspector, .led-inspector dl { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem; }
+.led-inspector { margin-top: 0.8rem; align-items: center; gap: 0.65rem; }
+.led-inspector input { width: 5.5rem; }
+.led-inspector dl { margin: 0; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.led-inspector dt { color: #a7b6d0; }
+.led-inspector dd { margin: 0 0.5rem 0 0; }
 .marker-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(185px, 0.32fr); gap: 1.4rem; margin: 1rem 0; }
 .marker-panel h3 { font-size: 1rem; margin-bottom: 0.4rem; }
 .marker-list { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.35rem 0.6rem; font-size: 0.875rem; }
@@ -439,7 +560,7 @@ input[type='number'], select { background: #111424; color: #f0f3ff; padding: 0.4
 input[readonly] { color: #b7c1d6; }
 input[type='checkbox'] { accent-color: #99f6e4; }
 .verify { display: flex; gap: 0.5rem; align-items: center; }
-.reference { grid-column: 2; grid-row: 2; }
+.reference { grid-column: 2; grid-row: 1 / span 2; }
 .share { grid-column: 1; grid-row: 2; }
 .photo-tools, .export-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin: 0.6rem 0; }
 .photo-tools span { color: #b7c1d6; font-size: 0.875rem; }

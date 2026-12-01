@@ -10,6 +10,7 @@ async function downloadLayout(page) {
 }
 
 test('loads the right-turn example, scales it, and exports its wiring and XYZ positions', async ({ page }) => {
+  await page.route('**/api/led-layout', route => route.fulfill({ status: 204 }))
   await page.goto('/led-layout')
   await page.getByRole('button', { name: 'Load staircase example' }).click()
   await expect(page.getByRole('status')).toContainText('Loaded the 14-step right-turn example.')
@@ -36,6 +37,7 @@ test('loads the right-turn example, scales it, and exports its wiring and XYZ po
 })
 
 test('creates the color marker scene once, checks it before replay, and can turn it off', async ({ page }) => {
+  await page.route('**/api/led-layout', route => route.fulfill({ status: 204 }))
   const name = 'led_position_markers'
   let scene = null
   let frame = null
@@ -86,4 +88,61 @@ test('creates the color marker scene once, checks it before replay, and can turn
   await page.getByRole('button', { name: 'Turn off stair LEDs' }).click()
   await expect(page.getByRole('status')).toHaveText('Stair LEDs turned off.')
   expect(play.at(-1)).toBe('/animation/color?color=000000')
+})
+
+test('links both views and keeps a draft when the controller has a newer layout', async ({ page, browser }) => {
+  let saved = null
+  const layoutApi = async route => {
+    if (route.request().method() === 'GET') {
+      return saved ? route.fulfill({ json: saved }) : route.fulfill({ status: 204 })
+    }
+    const request = route.request().postDataJSON()
+    expect(Object.keys(request.layout).sort()).toEqual(['coordinateSystem', 'steps', 'version'])
+    if (request.revision !== (saved?.revision ?? 0)) return route.fulfill({ status: 409 })
+    saved = { revision: request.revision + 1, layout: request.layout }
+    return route.fulfill({ json: saved })
+  }
+  await page.route('**/api/led-layout', layoutApi)
+  await page.goto('/led-layout')
+  const top = page.getByRole('group', { name: 'Top view LED map' })
+  const orbit = page.getByRole('group', { name: '3D view LED map' })
+  await expect(top).toBeVisible()
+  await expect(orbit).toBeVisible()
+  await top.getByRole('button', { name: 'Step 10', exact: true }).focus()
+  await page.keyboard.press('Enter')
+  await expect(orbit.getByRole('button', { name: 'Step 10', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByLabel('LED address')).toHaveValue('505')
+  await page.getByLabel('LED address').fill('48')
+  await page.getByLabel('LED address').blur()
+  await expect(top.getByRole('button', { name: 'Step 2', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByLabel('Selected LED position')).toContainText('0.22554')
+
+  await page.getByLabel('Right Y (strip spans)').fill('0.25')
+  await page.getByRole('button', { name: 'Save positions to controller' }).click()
+  await expect(page.getByText('Positions saved on the controller.')).toBeVisible()
+
+  const other = await browser.newPage()
+  try {
+    await other.route('**/api/led-layout', layoutApi)
+    await other.goto(new URL('/led-layout', page.url()).href)
+    await expect(other.getByText('Saved on the controller · strip spans')).toBeVisible()
+    await other.getByLabel('Step from the bottom').selectOption('2')
+    await expect(other.getByLabel('Right Y (strip spans)')).toHaveValue('0.25')
+    await other.getByLabel('Right Y (strip spans)').fill('0.30')
+    await other.getByRole('button', { name: 'Save positions to controller' }).click()
+    await expect(other.getByText('Positions saved on the controller.')).toBeVisible()
+  } finally {
+    await other.close()
+  }
+
+  await page.getByLabel('Right Y (strip spans)').fill('0.35')
+  await page.getByRole('button', { name: 'Save positions to controller' }).click()
+  await expect(page.getByText('Saved positions changed on the controller.', { exact: false })).toBeVisible()
+  await expect(page.getByLabel('Right Y (strip spans)')).toHaveValue('0.35')
+  await page.reload()
+  await expect(page.getByText('The controller has a different saved layout.', { exact: false })).toBeVisible()
+  await page.getByLabel('Step from the bottom').selectOption('2')
+  await expect(page.getByLabel('Right Y (strip spans)')).toHaveValue('0.35')
+  await page.getByRole('button', { name: 'Load saved positions' }).click()
+  await expect(page.getByLabel('Right Y (strip spans)')).toHaveValue('0.3')
 })

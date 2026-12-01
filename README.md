@@ -182,7 +182,8 @@ The easiest way to deploy is to download the pre-built release artifacts:
 1. Open **LED Layout** and choose **Start color markers**. The controller displays a still pattern for 15 minutes. Red and blue mark the physical left and right ends while walking up the steps. Two interior colors identify each step. Select a step to see the addresses of its four markers.
 2. Take a photo from the bottom and another from the landing with overlapping steps. Include a known distance for scale, such as the distance between the red and blue LEDs on the bottom strip. Use **Add photo** to open each view and mark the visible endpoints under the front edge of the treads.
 3. Enter the endpoint positions in centimeters. Use the left LED of step 1 as `(0, 0, 0)`. When facing up the first flight, X points right, Y points forward, and Z points up. Use these same axes through the turn. Use **Top · XY** to check the bend and verify each step after checking its measurements.
-4. Choose **Download layout JSON** to export the XYZ position of each LED address. The export includes the marker colors and addresses. The browser saves your edits and photos locally. Use **Download annotated photo** to share a reference image separately.
+4. Select a step in the top or 3D view, or enter an LED address to inspect its XYZ position in both views. Choose **Save positions to controller** to share the layout with other devices. The controller stores units, wiring, and strip endpoints in SQLite. Photos and unsaved edits stay in this browser.
+5. Choose **Download layout JSON** to export the XYZ position of each LED address, plus the marker colors and addresses. Use **Download annotated photo** to share a reference image separately.
 
 Choose **Load staircase example** to use the 710-LED installation as a starting point. The [example layout](frontend/src/data/example-staircase.json) preserves the actual wiring and the estimated right-hand turn. Its coordinates use the bottom strip’s LED-to-LED span as one unit. Enter that measured span and choose **Scale to centimeters** to set the scale. The example contains geometry and wiring only.
 
@@ -193,6 +194,15 @@ Each LED’s XYZ is interpolated between the two endpoints of its strip. Give th
 ## API Capabilities
 
 The API provides endpoints for LED control and scene management. Access the Swagger UI documentation at `/docs` when running the application.
+
+### Staircase positions
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/api/led-layout` | GET | Read the saved layout and its revision. Returns 204 before the first save. |
+| `/api/led-layout` | PUT | Save `{ revision, layout }`. Use revision 0 for the first save. A stale revision returns 409. |
+
+The `layout` contains `version: 1`, `coordinateSystem.unit`, and `steps`. The positions between each strip's endpoints are interpolated in the frontend and included in its JSON export.
 
 ### Scenes Management
 

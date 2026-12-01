@@ -1,8 +1,6 @@
 import exampleStaircase from '../data/example-staircase.json' with { type: 'json' }
 import { getStepMarkers } from './ledPositionMarkers.js'
 
-const edges = exampleStaircase.steps.map(({ leftLed, rightLed }) => [leftLed, rightLed])
-
 export const axes = ['x', 'y', 'z']
 export const sides = ['left', 'right']
 export const RELATIVE_UNIT = 'bottom_step_led_span'
@@ -14,42 +12,38 @@ const coordinateSystem = {
   z: 'Upward',
 }
 
-export function starterSteps() {
-  return edges.map(([leftLed, rightLed], index) => {
-    const position = { x: 0, y: index * 24, z: index * 18 }
-    return {
-      step: index + 1,
-      leftLed,
-      rightLed,
-      left: position,
-      right: { ...position, x: Math.round(Math.abs(rightLed - leftLed) * 100 / 60) },
-      verified: false,
-    }
-  })
-}
-
 export function hasLength(step) {
   return axes.some(axis => step.left[axis] !== step.right[axis])
 }
 
 export function expandLeds(steps) {
   return steps.flatMap(step => {
-    const intervals = Math.abs(step.rightLed - step.leftLed)
     const firstLed = Math.min(step.leftLed, step.rightLed)
-    return Array.from({ length: intervals + 1 }, (_, index) => {
-      const ledNr = firstLed + index
-      const fraction = Math.abs(ledNr - step.leftLed) / intervals
-      const led = { ledNr, step: step.step }
-      for (const axis of axes) {
-        const distance = step.right[axis] - step.left[axis]
-        led[axis] = Number((step.left[axis] + fraction * distance).toFixed(5))
-      }
-      return led
-    })
-  })
+    const count = Math.abs(step.rightLed - step.leftLed) + 1
+    return Array.from({ length: count }, (_, index) => positionForLed(step, firstLed + index))
+  }).sort((a, b) => a.ledNr - b.ledNr)
+}
+
+export function positionForLed(step, ledNr) {
+  const fraction = (ledNr - step.leftLed) / (step.rightLed - step.leftLed)
+  const position = { ledNr, step: step.step }
+  for (const axis of axes) {
+    const distance = step.right[axis] - step.left[axis]
+    position[axis] = Number((step.left[axis] + fraction * distance).toFixed(5))
+  }
+  return position
+}
+
+export function supportsPositionMarkers(steps) {
+  return steps.length <= 16 && steps.every(({ leftLed, rightLed }) => Math.abs(leftLed - rightLed) >= 9)
+}
+
+export function geometryLayout(steps, unit) {
+  return { version: 1, coordinateSystem: { unit }, steps }
 }
 
 export function exportLayout(steps, photos, unit = 'cm') {
+  const withMarkers = supportsPositionMarkers(steps)
   return {
     version: 1,
     coordinateSystem: {
@@ -59,10 +53,12 @@ export function exportLayout(steps, photos, unit = 'cm') {
     },
     placement: 'LEDs are equally spaced along each straight strip between its physical endpoints.',
     verification: 'A step with verified=false has estimated or unverified coordinates.',
-    ledCount: edges.at(-1)[1] + 1,
+    ledCount: steps.reduce((count, step) => count + Math.abs(step.rightLed - step.leftLed) + 1, 0),
     steps: steps.map(step => ({
       ...step,
-      markers: getStepMarkers(step).map(({ ledNr, color }) => ({ ledNr, color })),
+      ...(withMarkers && {
+        markers: getStepMarkers(step).map(({ ledNr, color }) => ({ ledNr, color })),
+      }),
     })),
     leds: expandLeds(steps),
     photoCoordinates: 'Normalized image positions from the top left. u increases right, v increases down.',
@@ -70,18 +66,25 @@ export function exportLayout(steps, photos, unit = 'cm') {
   }
 }
 
-export function importLayout(layout) {
+export function importLayout(layout, expectedSteps) {
   const unit = layout?.coordinateSystem?.unit
   if (layout?.version !== 1 || !['cm', RELATIVE_UNIT].includes(unit) ||
-      !Array.isArray(layout.steps) || layout.steps.length !== edges.length) {
-    throw new Error('Choose a version 1 JW Stairs layout with 14 steps and coordinates in cm or bottom-strip spans.')
+      !Array.isArray(layout.steps) || !layout.steps.length) {
+    throw new Error('Choose a version 1 JW Stairs layout with positions in cm or bottom-strip spans.')
+  }
+  if (expectedSteps && layout.steps.length !== expectedSteps.length) {
+    throw new Error('The layout has a different number of steps than the current wiring.')
   }
 
-  const steps = edges.map(([leftLed, rightLed], index) => {
+  const steps = layout.steps.map((step, index) => {
     const stepNumber = index + 1
-    const step = layout.steps[index]
-    if (step?.step !== stepNumber || step.leftLed !== leftLed || step.rightLed !== rightLed) {
-      throw new Error(`Step ${stepNumber} does not match the documented LED wiring.`)
+    const { leftLed, rightLed } = step ?? {}
+    if (step?.step !== stepNumber || leftLed === rightLed ||
+        ![leftLed, rightLed].every(address => Number.isInteger(address) && address >= 0 && address < 2147483647)) {
+      throw new Error(`Step ${stepNumber} needs two distinct LED addresses.`)
+    }
+    if (expectedSteps && (leftLed !== expectedSteps[index].leftLed || rightLed !== expectedSteps[index].rightLed)) {
+      throw new Error(`Step ${stepNumber} does not match the current LED wiring.`)
     }
 
     const result = { step: stepNumber, leftLed, rightLed, verified: step.verified === true }
@@ -101,6 +104,14 @@ export function importLayout(layout) {
     }
     return result
   })
+
+  let nextAddress = 0
+  const ranges = steps.map(({ leftLed, rightLed }) => [Math.min(leftLed, rightLed), Math.max(leftLed, rightLed)])
+    .sort(([a], [b]) => a - b)
+  for (const [start, end] of ranges) {
+    if (start !== nextAddress) throw new Error('The ranges must cover each address without gaps or overlaps, starting at LED 0.')
+    nextAddress = end + 1
+  }
 
   if (unit === RELATIVE_UNIT && Math.abs(Math.hypot(...Object.values(steps[0].right)) - 1) > 0.001) {
     throw new Error('A relative layout must use one bottom-strip span for step 1.')

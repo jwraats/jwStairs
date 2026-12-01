@@ -15,7 +15,7 @@ export function readLayout(db) {
   })
 }
 
-export function writeLayout(db, steps, photos, unit) {
+export function writeLayout(db, { steps, photos, unit, revision, dirty }) {
   return new Promise((resolve, reject) => {
     const transaction = db.transaction('drafts', 'readwrite')
     transaction.oncomplete = resolve
@@ -24,6 +24,8 @@ export function writeLayout(db, steps, photos, unit) {
       steps: JSON.parse(JSON.stringify(steps)),
       photos,
       unit,
+      revision,
+      dirty,
     }, 'staircase')
   })
 }
