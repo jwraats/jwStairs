@@ -9,6 +9,7 @@ JW.Stairs is an API-driven project for controlling LED lights on staircases, alo
 ## Features
 - API for LED control.
 - **Web-based frontend** for easy control of animations and scenes.
+- **LED Layout** editor with reference photos, measured XYZ positions and a shareable LED map.
 - Animations that are from dotnet iot + some custom.
 - Options to create your own scenes.
 
@@ -175,6 +176,19 @@ The easiest way to deploy is to download the pre-built release artifacts:
    cd ~/linux-arm
    ./JW.Stairs --urls=http://0.0.0.0:5001
    ```
+
+## Mapping your staircase for spatial shows
+
+1. Open **LED Layout** and choose **Start color markers**. The controller displays a still pattern for 15 minutes. Red and blue mark the physical left and right ends while walking up the steps. Two interior colors identify each step. Select a step to see the addresses of its four markers.
+2. Take a photo from the bottom and another from the landing with overlapping steps. Include a known distance for scale, such as the distance between the red and blue LEDs on the bottom strip. Use **Add photo** to open each view and mark the visible endpoints under the front edge of the treads.
+3. Enter the endpoint positions in centimeters. Use the left LED of step 1 as `(0, 0, 0)`. When facing up the first flight, X points right, Y points forward, and Z points up. Use these same axes through the turn. Use **Top · XY** to check the bend and verify each step after checking its measurements.
+4. Choose **Download layout JSON** to export the XYZ position of each LED address. The export includes the marker colors and addresses. The browser saves your edits and photos locally. Use **Download annotated photo** to share a reference image separately.
+
+Choose **Load staircase example** to use the 710-LED installation as a starting point. The [example layout](frontend/src/data/example-staircase.json) preserves the actual wiring and the estimated right-hand turn. Its coordinates use the bottom strip’s LED-to-LED span as one unit. Enter that measured span and choose **Scale to centimeters** to set the scale. The example contains geometry and wiring only.
+
+The marker frame uses the physical endpoints in the wiring map, even when the addresses run right to left. The two middle markers sit at one-third and two-thirds of the strip. Each uses amber, green, cyan, or magenta. The first middle color changes every four steps and the second cycles on every step. This makes the left-to-right color pair unique on all 14 steps. The controller saves the frame as `led_position_markers` so it can also be started through `/animation/led_position_markers`.
+
+Each LED’s XYZ is interpolated between the two endpoints of its strip. Give the JSON and any annotated photos to your AI assistant and describe the show you want. For example, “Design a blue wave that travels diagonally across my staircase using the exported XYZ coordinates. Use `ledNr` as the controller address and generate scene frames for `POST /scenes/{sceneId}/frames`.” If the assistant returns revised coordinates using the same wiring, use **Import XYZ from JSON** and review the result in the spatial preview. [Show authoring guide](copilot.md)
 
 ## API Capabilities
 

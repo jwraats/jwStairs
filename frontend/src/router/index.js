@@ -19,6 +19,11 @@ const router = createRouter({
       name: 'scene-detail',
       component: () => import('../views/SceneDetailView.vue'),
     },
+    {
+      path: '/led-layout',
+      name: 'led-layout',
+      component: () => import('../views/LedLayoutView.vue'),
+    },
   ],
 })
 

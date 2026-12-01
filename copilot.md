@@ -12,6 +12,8 @@ This document helps you create LED shows and animations for your staircase light
 
 The staircase connects two floors with a curved/spiral section near the top.
 
+When a `jwstairs-led-layout.json` export is available, use its `leds` array to place spatial effects. Each entry supplies `ledNr`, `step`, `x`, `y`, and `z`. Read `coordinateSystem.unit` for the scale. Use `ledNr` in scene frames. The `steps` array supplies the physical endpoints, LED addresses, and calibration colors. A step with `verified: false` has estimated or unverified coordinates. For a rising wave, move a band through `z` values. To sweep around the turn, use `x` and `y` together. [LED layout workflow](README.md#mapping-your-staircase-for-spatial-shows)
+
 ### Coordinate System (Standing at bottom, looking up the stairs)
 
 ```
@@ -39,7 +41,7 @@ The staircase connects two floors with a curved/spiral section near the top.
 | Axis | Direction | Description |
 |------|-----------|-------------|
 | **X** | Left ↔ Right | Looking UP the stairs: Left = wall with handrail, Right = open side with metal railing |
-| **Y** | Front ↔ Back | Depth of each step (LEDs run along Y-axis under the front edge of each step) |
+| **Y** | Front ↔ Back | Depth from the bottom in the direction of the first flight |
 | **Z** | Down ↔ Up | Height/floor level: Step 1 = ground floor, Step 14 = upstairs |
 
 ### Physical Structure
@@ -95,7 +97,7 @@ FRONT VIEW (standing at bottom, looking up):
 ### LED Strip Orientation
 
 - LEDs are mounted **under the front lip (nosing)** of each step
-- The strip runs from one side to the other along the **Y-axis**
+- The strip runs from one side to the other, primarily along the **X-axis** on the first flight. Through the turn its endpoints can vary in both X and Y.
 - **Zigzag wiring pattern**: alternating direction per step to minimize wiring
   - Odd steps (1,3,5,7,9,11,13): Left → Right
   - Even steps (2,4,6,8,10,12): Right → Left  
