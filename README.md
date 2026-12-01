@@ -19,24 +19,36 @@ JW.Stairs is an API-driven project for controlling LED lights on staircases, alo
 
 ## Software Requirements
 
-- .NET 10.0 (Optional for self-contained deployment)
-- Node.js 20+ (for frontend development)
+- .NET 11 SDK for builds, or the ASP.NET Core 11 runtime for framework-dependent deployments
+- Node.js 24 for frontend development
 - Home Assistant (for integration)
-- GLIBC 2.34 or later (Debian 12 Bookworm or newer)
+- Raspberry Pi OS Trixie (Debian 13) for Microsoft-supported .NET 11 deployment. [Debian support for .NET](https://learn.microsoft.com/en-us/dotnet/core/install/linux-debian)
 
 ## Setup
 
-### Frontend Development
+### Development in a Dev Container
 
-The frontend is built with Vue.js 3 and Vite. To run it in development mode:
+Open the repository in VS Code with Docker running and select **Dev Containers: Reopen in Container**. The dev container supplies .NET 11 and Node.js 24 and restores the NuGet and npm dependencies on first setup. It enables simulated SPI so you can run the full application without a Raspberry Pi.
+
+Start the backend and frontend in separate container terminals from the repository root.
+
+```bash
+dotnet watch --project JW.Stairs run --launch-profile http
+```
+
+```bash
+npm run dev --prefix frontend
+```
+
+The forwarded frontend is available at `http://localhost:5173` and proxies API requests to `http://localhost:5001`. Swagger UI is at `http://localhost:5001/docs`.
+
+To run the Chromium end-to-end suite inside the dev container, install Chromium and its system dependencies once.
 
 ```bash
 cd frontend
-npm install
-npm run dev
+npx playwright install --with-deps chromium
+npm run test:e2e
 ```
-
-The frontend will be available at `http://localhost:5173` and will proxy API requests to the backend at `http://localhost:5001`.
 
 ### Building for Production
 
@@ -45,11 +57,11 @@ The frontend is automatically built and bundled with the backend during the GitH
 For manual builds:
 
 ```bash
-cd frontend
-npm run build
+npm ci --prefix frontend
+npm run build --prefix frontend
+mkdir -p JW.Stairs/wwwroot
+cp -R frontend/dist/. JW.Stairs/wwwroot/
 ```
-
-Copy the built files from `frontend/dist` to `JW.Stairs/wwwroot` to serve them with the backend.
 
 ### Raspberry Pi Configuration
 
@@ -59,9 +71,9 @@ Copy the built files from `frontend/dist` to `JW.Stairs/wwwroot` to serve them w
    ```
    Navigate to `Interface Options` and enable `SPI`.
 
-2. Install .NET Runtime (Optional for self-contained deployment):
+2. Install the ASP.NET Core 11 runtime for framework-dependent deployment. Self-contained release archives include the runtime.
    ```bash
-   curl -sSL https://dot.net/v1/dotnet-install.sh | bash /dev/stdin --channel LTS
+   curl -fsSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 11.0 --runtime aspnetcore
    echo 'export DOTNET_ROOT=$HOME/.dotnet' >> ~/.bashrc
    echo 'export PATH=$PATH:$HOME/.dotnet' >> ~/.bashrc
    source ~/.bashrc
@@ -74,17 +86,17 @@ The easiest way to deploy is to download the pre-built release artifacts:
 1. Download the latest release for your Raspberry Pi:
    ```bash
    # For Raspberry Pi Zero 2W, Pi 3, or older 32-bit models (linux-arm)
-   # For Debian 12 Bookworm (GLIBC 2.34+)
+   # For Debian 12 Bookworm
    wget https://github.com/jwraats/jwStairs/releases/latest/download/jw-stairs-linux-arm-bookworm.zip
    
-   # For Debian 13 Trixie (GLIBC 2.38+)
+   # For Debian 13 Trixie
    wget https://github.com/jwraats/jwStairs/releases/latest/download/jw-stairs-linux-arm-trixie.zip
    
    # For Raspberry Pi 4, Pi 5, or 64-bit models (linux-arm64)
-   # For Debian 12 Bookworm (GLIBC 2.34+)
+   # For Debian 12 Bookworm
    wget https://github.com/jwraats/jwStairs/releases/latest/download/jw-stairs-linux-arm64-bookworm.zip
    
-   # For Debian 13 Trixie (GLIBC 2.38+)
+   # For Debian 13 Trixie
    wget https://github.com/jwraats/jwStairs/releases/latest/download/jw-stairs-linux-arm64-trixie.zip
    ```
 
@@ -112,15 +124,16 @@ The easiest way to deploy is to download the pre-built release artifacts:
 
 ### Build from Source (Alternative)
 
-1. Build and publish the project for Linux ARM (example):
+1. Build the frontend as described above, then publish a self-contained Linux ARM build from the repository root.
    ```bash
-   dotnet publish --runtime linux-arm --self-contained
-   scp -r ./bin/Release/net10.0/linux-arm/publish/* username@IP:/home/username/publish/
+   dotnet publish JW.Stairs/JW.Stairs.csproj -c Release --runtime linux-arm --self-contained -o publish/linux-arm
+   scp -r publish/linux-arm username@IP:~/
    ```
 
 2. Run the application on the Pi:
    ```bash
-   dotnet ./JW.Stairs.dll --urls=http://0.0.0.0:5001
+   cd ~/linux-arm
+   ./JW.Stairs --urls=http://0.0.0.0:5001
    ```
 
 ## API Capabilities
@@ -178,28 +191,5 @@ The API provides endpoints for LED control and scene management. Access the Swag
 - **SPI Data Transfer Error**:
   If you encounter the error `Error 90 performing SPI data transfer`, increase the SPI buffer size by adding `spidev.bufsiz=65536` to `/boot/cmdline.txt`.
 
-- **GLIBC Version Error**:
-  If you encounter an error like `GLIBC_2.34 not found`, this means your system does not have the required GLIBC version. .NET 10 requires GLIBC 2.34 or later, which is available in Debian 12 (Bookworm) or newer.
-  
-  Check your GLIBC version with:
-  ```bash
-  ldd --version
-  ```
-  
-  If you have GLIBC 2.31 or earlier (e.g., on Raspberry Pi OS Bullseye/Debian 11), you need to upgrade your OS to Raspberry Pi OS Bookworm (Debian 12) or newer. Here is a basic upgrade process:
-  ```bash
-  # Upgrade from Bullseye to Bookworm
-  sudo apt update
-  sudo apt full-upgrade
-  # Edit /etc/apt/sources.list and replace 'bullseye' with 'bookworm'
-  sudo sed -i 's/bullseye/bookworm/g' /etc/apt/sources.list
-  # Update any additional sources if they exist
-  if [ -d /etc/apt/sources.list.d ]; then
-    find /etc/apt/sources.list.d -name '*.list' -exec sudo sed -i 's/bullseye/bookworm/g' {} +
-  fi
-  sudo apt update
-  sudo apt full-upgrade
-  sudo reboot
-  ```
-  
-  **Important**: Always backup your system before performing an OS upgrade. Upgrading from Bullseye to Bookworm is a risky operation that can potentially break your system. Proceed at your own risk. For complete and official upgrade instructions, refer to the [Raspberry Pi OS upgrade documentation](https://www.raspberrypi.com/documentation/computers/os.html#updating-and-upgrading-raspberry-pi-os).
+- **System library errors**
+  Check the Debian version with `cat /etc/os-release` and the glibc version with `ldd --version`. For a supported .NET 11 deployment, use Raspberry Pi OS Trixie and the archive matching your system architecture. [Raspberry Pi OS upgrade documentation](https://www.raspberrypi.com/documentation/computers/os.html#updating-and-upgrading-raspberry-pi-os)

@@ -461,3 +461,8 @@ frontend/e2e/screenshots/
 frontend/playwright-report/
 frontend/test-results/
 frontend/dist/
+
+# Local SQLite data
+/JW.Stairs/ledTemp.db
+/JW.Stairs/ledTemp.db-shm
+/JW.Stairs/ledTemp.db-wal
