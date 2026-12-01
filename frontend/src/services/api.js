@@ -26,8 +26,8 @@ export async function putControllerLayout(layout, revision) {
 }
 
 // Scenes API
-export async function getScenes() {
-  const response = await fetch(`${API_BASE}/scenes`)
+export async function getScenes(signal) {
+  const response = await fetch(`${API_BASE}/scenes`, { signal })
   return handleResponse(response)
 }
 
@@ -62,8 +62,8 @@ export async function deleteScene(id) {
 }
 
 // Frames API
-export async function getFrames(sceneId) {
-  const response = await fetch(`${API_BASE}/scenes/${sceneId}/frames`)
+export async function getFrames(sceneId, signal) {
+  const response = await fetch(`${API_BASE}/scenes/${sceneId}/frames`, { signal })
   return handleResponse(response)
 }
 

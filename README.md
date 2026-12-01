@@ -191,6 +191,12 @@ The marker frame uses the physical endpoints in the wiring map, even when the ad
 
 Each LED’s XYZ is interpolated between the two endpoints of its strip. Give the JSON and any annotated photos to your AI assistant and describe the show you want. For example, “Design a blue wave that travels diagonally across my staircase using the exported XYZ coordinates. Use `ledNr` as the controller address and generate scene frames for `POST /scenes/{sceneId}/frames`.” If the assistant returns revised coordinates using the same wiring, use **Import XYZ from JSON** and review the result in the spatial preview. [Show authoring guide](copilot.md)
 
+### Previewing shows without hardware
+
+In **LED Layout**, choose a show in the **Show simulator** and select **Play preview** to see its colors in the linked top and 3D views. You can pause, change speed, or loop a saved scene. The simulator reads saved scenes through the controller API and plays them in the browser. The built-in effects also work with the frontend running by itself.
+
+For a saved scene without a running controller, use **Import show JSON** with the frame array returned by `GET /scenes/{sceneId}/frames`. A JSON object with a `frames` array works too. To browse saved scenes with a local controller and no LED strip, run the backend with `JWStairs__SimulateSpi=true`.
+
 ## API Capabilities
 
 The API provides endpoints for LED control and scene management. Access the Swagger UI documentation at `/docs` when running the application.

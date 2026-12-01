@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import LayoutPhoto from '@/components/LayoutPhoto.vue'
 import LayoutPreview from '@/components/LayoutPreview.vue'
+import ShowSimulation from '@/components/ShowSimulation.vue'
 import { getControllerLayout, playAnimation, putControllerLayout } from '@/services/api'
 import {
   axes, exampleStaircase, exportLayout, geometryLayout, hasLength, importLayout, positionForLed,
@@ -29,6 +30,7 @@ const storageError = ref('')
 const controllerBusy = ref(false)
 const controllerError = ref('')
 const controllerNotice = ref('')
+const virtualPixels = shallowRef(null)
 const revision = ref(0)
 const dirty = ref(false)
 const markersBusy = ref(false)
@@ -388,7 +390,9 @@ async function uploadLayout(event) {
         </div>
         <p v-if="controllerError" class="notice" aria-live="polite">{{ controllerError }}</p>
         <p v-if="controllerNotice" class="status" aria-live="polite">{{ controllerNotice }}</p>
-        <LayoutPreview :steps="steps" :active-step="stepNumber" :active-led="selectedLed" @select="selectStep" />
+        <ShowSimulation :led-count="ledCount" @frame="virtualPixels = $event" />
+        <LayoutPreview :steps="steps" :active-step="stepNumber" :active-led="selectedLed"
+          :pixels="virtualPixels" @select="selectStep" />
         <div class="led-inspector">
           <label for="led-address">LED address</label>
           <input id="led-address" type="number" min="0" :max="ledCount - 1" :value="ledAddress" @change="selectLed" />

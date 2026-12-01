@@ -1,7 +1,8 @@
 <script setup>
 import { computed, ref } from 'vue'
+import LayoutLights from '@/components/LayoutLights.vue'
 
-const props = defineProps(['steps', 'activeStep', 'activeLed'])
+const props = defineProps(['steps', 'activeStep', 'activeLed', 'pixels'])
 const emit = defineEmits(['select'])
 const angle = ref(28)
 const secondaryView = ref('orbit')
@@ -36,7 +37,7 @@ function makeDiagram(view, title, labels) {
     const [left, right] = points.slice(index * 2, index * 2 + 2).map(place)
     const isTurn = Math.abs(step.right.y - step.left.y) > 0.1 * Math.abs(step.right.x - step.left.x)
     const showNumber = step.step === props.activeStep || index === 0 || index === props.steps.length - 1 || index % 2 === 0
-    return { number: step.step, left, right, isTurn, showNumber }
+    return { number: step.step, left, right, leftLed: step.leftLed, rightLed: step.rightLed, isTurn, showNumber }
   })
 
   return {
@@ -67,7 +68,7 @@ const diagrams = computed(() => [
           <option value="side">Side · YZ</option>
         </select>
       </figcaption>
-      <svg :viewBox="`0 0 ${width} ${height}`" role="group" :aria-label="`${diagram.title} LED map`">
+      <svg :viewBox="`0 0 ${width} ${height}`" role="group" :aria-label="`${diagram.title} LED map`" :class="{ simulating: pixels }">
         <g aria-hidden="true">
           <line v-for="row in 6" :key="row" class="grid-line" x1="10" :x2="width - 10"
             :y1="row * 50" :y2="row * 50" />
@@ -88,6 +89,7 @@ const diagrams = computed(() => [
           <text v-if="row.showNumber" class="step-number" :x="row.left[0] - 11" :y="row.left[1] + 4"
             text-anchor="end">{{ row.number }}</text>
         </g>
+        <LayoutLights v-if="pixels" :width="width" :height="height" :rows="diagram.rows" :pixels="pixels" />
         <circle v-if="diagram.activeLed" class="selected-led" aria-hidden="true"
           :cx="diagram.activeLed[0]" :cy="diagram.activeLed[1]" r="5" />
       </svg>
@@ -123,6 +125,10 @@ svg { display: block; width: 100%; max-height: 375px; }
 .left-end { fill: #f27b8a; background: #f27b8a; }
 .right-end { fill: #8aafff; background: #8aafff; }
 .selected-led { fill: #f3fbff; stroke: #19273f; stroke-width: 2; pointer-events: none; }
+.simulating .strip-line { stroke: #34425b; }
+.simulating .strip.active .strip-line { stroke: #536884; }
+.simulating .left-end, .simulating .right-end { opacity: 0.5; }
+.simulating .selected-led { fill: none; stroke: #edf5ff; stroke-width: 1.2; }
 .orbit, .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 0.7rem; font-size: 0.875rem; color: #c2cde1; }
 .orbit input { flex: 1; accent-color: #9deff2; }
 .legend { margin-top: 0.75rem; column-gap: 1.1rem; }
