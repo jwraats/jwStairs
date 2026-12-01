@@ -112,8 +112,8 @@ Environment=ASPNETCORE_URLS=http://0.0.0.0:5001
 Environment=JWSTAIRS_HEALTH_URL=http://127.0.0.1:5001/shows
 EnvironmentFile=-/etc/default/jwstairs
 ExecStart=/opt/jwstairs/current/JW.Stairs --contentRoot /opt/jwstairs/current
-ExecStartPost=/usr/bin/curl --noproxy * --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 2 --max-time 2 --output /dev/null ${JWSTAIRS_HEALTH_URL}
-TimeoutStartSec=45
+ExecStartPost=/usr/bin/curl --noproxy * --fail --silent --show-error --retry 45 --retry-connrefused --retry-delay 2 --retry-max-time 90 --connect-timeout 2 --max-time 15 --output /dev/null ${JWSTAIRS_HEALTH_URL}
+TimeoutStartSec=120
 Restart=on-failure
 RestartSec=3
 
