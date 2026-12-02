@@ -18,6 +18,8 @@ const paths = {
   edit: 'm4 16 11-11 4 4L8 20l-5 1z M13 7l4 4',
   trash: 'M4 6h16M9 6V3h6v3M6 6l1 14h10l1-14 M10 10v6m4-6v6',
   refresh: 'M20 8a8 8 0 1 0 0 8 M20 3v5h-5',
+  expand: 'M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5',
+  collapse: 'M9 4v5H4 M20 9h-5V4 M15 20v-5h5 M4 15h5v5',
 }
 </script>
 

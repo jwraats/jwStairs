@@ -1,15 +1,24 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import LayoutLights from '@/components/LayoutLights.vue'
 import StairTreads from '@/components/StairTreads.vue'
 import { projectTreads } from '@/services/stairTreads'
 
-const props = defineProps(['steps', 'activeStep', 'activeLed', 'pixels'])
+const props = defineProps(['steps', 'activeStep', 'activeLed', 'pixels', 'fullscreen'])
 const emit = defineEmits(['select'])
 const angle = ref(20)
 const secondaryView = ref('orbit')
 const width = 480
 const height = 340
+
+// Render the light canvas at the screen's real resolution so full screen stays sharp.
+const viewportWidth = ref(window.innerWidth)
+const updateViewport = () => { viewportWidth.value = window.innerWidth }
+onMounted(() => window.addEventListener('resize', updateViewport))
+onUnmounted(() => window.removeEventListener('resize', updateViewport))
+const resolution = computed(() => props.fullscreen
+  ? Math.min(6, Math.max(2, Math.ceil(viewportWidth.value * (window.devicePixelRatio || 1) / width)))
+  : 2)
 
 const projections = computed(() => {
   const radians = angle.value * Math.PI / 180
@@ -59,18 +68,19 @@ function makeDiagram(view, title, labels) {
   }
 }
 
-const diagrams = computed(() => [
-  secondaryView.value === 'orbit'
+const diagrams = computed(() => {
+  const primary = secondaryView.value === 'orbit'
     ? makeDiagram('orbit', '3D view', { vertical: 'Z+' })
     : makeDiagram(secondaryView.value, secondaryView.value === 'front' ? 'Front view' : 'Side view', {
       horizontal: secondaryView.value === 'front' ? 'X+' : 'Y+', vertical: 'Z+',
-    }),
-  makeDiagram('top', 'Top view', { horizontal: 'X+', vertical: 'Y+' }),
-])
+    })
+  // Full screen shows only the staircase view so it can fill the display.
+  return props.fullscreen ? [primary] : [primary, makeDiagram('top', 'Top view', { horizontal: 'X+', vertical: 'Y+' })]
+})
 </script>
 
 <template>
-  <div class="diagrams">
+  <div class="diagrams" :class="{ fullscreen }">
     <figure v-for="diagram in diagrams" :key="diagram.view" class="diagram" :class="{ 'staircase-stage': diagram.treads }">
       <figcaption class="diagram-heading">
         <h3>{{ diagram.title }}</h3>
@@ -103,7 +113,7 @@ const diagrams = computed(() => [
             text-anchor="end">{{ row.number }}</text>
         </g>
         <LayoutLights v-if="pixels" :width="width" :height="height" :rows="diagram.rows" :pixels="pixels"
-          :treads="diagram.treads" />
+          :treads="diagram.treads" :resolution="resolution" />
         <circle v-if="diagram.activeLed" class="selected-led" aria-hidden="true"
           :cx="diagram.activeLed[0]" :cy="diagram.activeLed[1]" r="5" />
       </svg>
@@ -112,7 +122,7 @@ const diagrams = computed(() => [
       </label>
     </figure>
   </div>
-  <div class="legend">
+  <div v-if="!fullscreen" class="legend">
     <span><i class="left-end" />Left when walking up</span>
     <span><i class="right-end" />Right when walking up</span>
     <span v-if="activeLed"><i class="legend-led" />LED {{ activeLed.ledNr }}</span>
@@ -161,5 +171,8 @@ svg { display: block; width: 100%; max-height: 375px; }
 .legend span { display: inline-flex; gap: 0.4rem; align-items: center; }
 .legend i { width: 0.55rem; height: 0.55rem; border-radius: 100%; }
 .legend-led { background: var(--ink); }
+.diagrams.fullscreen { grid-template: minmax(0, 1fr) / minmax(0, 1fr); flex: 1; min-height: 0; }
+.fullscreen .diagram { display: flex; flex-direction: column; min-height: 0; }
+.fullscreen svg { flex: 1; min-height: 0; max-height: none; }
 @media (max-width: 650px) { .diagrams { grid-template-columns: minmax(0, 1fr); } }
 </style>
