@@ -1,105 +1,51 @@
 <script setup>
-import { RouterLink, RouterView } from 'vue-router'
+import { ref } from 'vue'
+import { RouterLink, RouterView, useRoute } from 'vue-router'
+import UiIcon from './components/UiIcon.vue'
+import { getTheme, setTheme } from './theme'
+
+const route = useRoute()
+const preference = ref(getTheme())
+const themes = [
+  { value: 'system', icon: 'display', label: 'System theme' },
+  { value: 'light', icon: 'sun', label: 'Light theme' },
+  { value: 'dark', icon: 'moon', label: 'Dark theme' },
+]
+const pages = [
+  { to: '/', label: 'Animations', icon: 'waves' },
+  { to: '/scenes', label: 'Scenes', icon: 'scenes' },
+  { to: '/led-layout', label: 'LED Layout', icon: 'layout' },
+]
+
+function chooseTheme(value) {
+  preference.value = value
+  setTheme(value)
+}
 </script>
 
 <template>
-  <div class="app-container">
-    <header class="app-header">
-      <div class="logo-section">
-        <span class="logo-icon">💡</span>
-        <h1>JW Stairs</h1>
-      </div>
-      <nav class="main-nav">
-        <RouterLink to="/">Animations</RouterLink>
-        <RouterLink to="/scenes">Scenes</RouterLink>
-        <RouterLink to="/led-layout">LED Layout</RouterLink>
+  <a class="skip-link" href="#workspace">Skip to content</a>
+  <header class="app-header">
+    <div class="topbar">
+      <RouterLink class="brand" to="/" aria-label="JW Stairs home">
+        <span class="brand-mark"><UiIcon name="stairs" :size="26" /></span>
+        JW Stairs
+      </RouterLink>
+      <nav class="main-nav" aria-label="Main navigation">
+        <RouterLink v-for="page in pages" :key="page.to" :to="page.to"
+          :class="{ 'router-link-active': page.to === '/scenes' && route.name === 'scene-detail' }">
+          <UiIcon :name="page.icon" :size="18" />{{ page.label }}
+        </RouterLink>
       </nav>
-    </header>
-
-    <main class="main-content">
-      <RouterView />
-    </main>
-  </div>
+      <div class="theme-switch" role="group" aria-label="Appearance">
+        <button v-for="theme in themes" :key="theme.value" :aria-label="theme.label" :title="theme.label"
+          :aria-pressed="preference === theme.value" @click="chooseTheme(theme.value)">
+          <UiIcon :name="theme.icon" :size="17" />
+        </button>
+      </div>
+    </div>
+  </header>
+  <main id="workspace" class="main-content" tabindex="-1">
+    <RouterView />
+  </main>
 </template>
-
-<style scoped>
-.app-container {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-}
-
-.app-header {
-  background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
-  padding: 1rem 2rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
-}
-
-.logo-section {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.logo-icon {
-  font-size: 2rem;
-}
-
-.logo-section h1 {
-  margin: 0;
-  font-size: 1.5rem;
-  color: #fff;
-  font-weight: 600;
-}
-
-.main-nav {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 1rem;
-}
-
-.main-nav a {
-  color: #a0aec0;
-  text-decoration: none;
-  padding: 0.5rem 1rem;
-  border-radius: 8px;
-  transition: all 0.2s ease;
-  font-weight: 500;
-}
-
-.main-nav a:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.1);
-}
-
-.main-nav a.router-link-active {
-  color: #fff;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-}
-
-.main-content {
-  flex: 1;
-  padding: 2rem;
-  background: #0f0f1a;
-}
-
-@media (max-width: 640px) {
-  .app-header {
-    flex-direction: column;
-    gap: 1rem;
-    padding: 1rem;
-  }
-  
-  .main-content {
-    padding: 1rem;
-  }
-
-  .main-nav {
-    gap: 0.25rem;
-  }
-}
-</style>

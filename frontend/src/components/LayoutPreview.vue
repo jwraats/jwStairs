@@ -107,10 +107,10 @@ const diagrams = computed(() => [
 
 <style scoped>
 .diagrams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
-.diagram { min-width: 0; border-radius: 10px; padding: 0.7rem 0.9rem; background: #172238; }
+.diagram { min-width: 0; border-radius: 10px; padding: 0.7rem 0.9rem; background: #172238; color: #e7eefb; }
 .diagram-heading { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-height: 2rem; }
 h3 { font-size: 1.05rem; }
-select { max-width: 55%; border: 1px solid #495a75; border-radius: 6px; background: #142037; color: #e7eefb; padding: 0.25rem 0.4rem; }
+select { color-scheme: dark; max-width: 55%; border: 1px solid #495a75; border-radius: 6px; background: #142037; color: #e7eefb; padding: 0.25rem 0.4rem; }
 svg { display: block; width: 100%; max-height: 375px; }
 .grid-line { stroke: #2b3a52; }
 .edge { fill: none; stroke: #526882; stroke-width: 1.5; }
@@ -131,9 +131,9 @@ svg { display: block; width: 100%; max-height: 375px; }
 .simulating .selected-led { fill: none; stroke: #edf5ff; stroke-width: 1.2; }
 .orbit, .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 0.7rem; font-size: 0.875rem; color: #c2cde1; }
 .orbit input { flex: 1; accent-color: #9deff2; }
-.legend { margin-top: 0.75rem; column-gap: 1.1rem; }
+.legend { color: var(--muted); margin-top: 0.75rem; column-gap: 1.1rem; }
 .legend span { display: inline-flex; gap: 0.4rem; align-items: center; }
 .legend i { width: 0.55rem; height: 0.55rem; border-radius: 100%; }
-.legend-led { background: #f3fbff; }
+.legend-led { background: var(--ink); }
 @media (max-width: 650px) { .diagrams { grid-template-columns: minmax(0, 1fr); } }
 </style>

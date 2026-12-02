@@ -127,6 +127,6 @@ defineExpose({ annotatedPhoto })
 <style scoped>
 .photo-scroll { max-height: 65vh; overflow: auto; background: #111424; border-radius: 10px; }
 canvas { display: block; width: 100%; height: auto; cursor: crosshair; }
-canvas:focus-visible { outline: 3px solid #99f6e4; outline-offset: -3px; }
+canvas:focus-visible { outline: 3px solid var(--spectrum-focus-indicator-color); outline-offset: -3px; }
 p { padding: 1rem; }
 </style>

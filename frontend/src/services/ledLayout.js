@@ -16,7 +16,7 @@ export function hasLength(step) {
   return axes.some(axis => step.left[axis] !== step.right[axis])
 }
 
-export function expandLeds(steps) {
+function expandLeds(steps) {
   return steps.flatMap(step => {
     const firstLed = Math.min(step.leftLed, step.rightLed)
     const count = Math.abs(step.rightLed - step.leftLed) + 1
