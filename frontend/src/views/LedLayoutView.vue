@@ -422,7 +422,7 @@ async function uploadLayout(event) {
         <p v-if="controllerError" class="notice" aria-live="polite">{{ controllerError }}</p>
         <p v-if="controllerNotice" class="status" aria-live="polite">{{ controllerNotice }}</p>
         <div ref="simulatorStage" class="simulator-stage" :class="{ fullscreen: simulatorFullscreen }">
-          <ShowSimulation :initial-show="route.query.preview" :led-count="ledCount" :fullscreen="simulatorFullscreen"
+          <ShowSimulation :initial-show="route.query.preview" :led-count="ledCount" :steps="steps" :fullscreen="simulatorFullscreen"
             @frame="virtualPixels = $event" @toggle-fullscreen="toggleFullscreen" />
           <LayoutPreview :steps="steps" :active-step="stepNumber" :active-led="selectedLed"
             :pixels="virtualPixels" :fullscreen="simulatorFullscreen" @select="selectStep" />
