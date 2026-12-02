@@ -11,10 +11,9 @@ namespace Iot.Device.Ws28xx
     /// </summary>
     internal class BitmapImageNeo3 : RawPixelContainer
     {
-        // The Neo Pixels require a 50us delay (all zeros) after. Since Spi freq is not exactly
-        // as requested 100us is used here with good practical results. 100us @ 2.4Mbps and 8bit
-        // data means we have to add 30 bytes of zero padding.
-        private const int ResetDelayInBytes = 30;
+        // At 2.4 MHz, 120 zero bytes keep the line low for 400 µs.
+        // WS2812B-V5/W needs more than 280 µs to latch a frame.
+        private const int ResetDelayInBytes = 120;
 
         protected const int BytesPerComponent = 3;
         protected const int BytesPerPixel = BytesPerComponent * 3;
