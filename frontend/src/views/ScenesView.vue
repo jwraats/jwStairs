@@ -73,12 +73,11 @@ onMounted(() => {
         type="text" 
         aria-label="Scene name"
         placeholder="Scene name..."
-        class="text-input"
         @keyup.enter="createScene"
       />
       <div class="form-actions">
-        <button class="btn btn-success" @click="createScene">Create</button>
-        <button class="btn btn-secondary" @click="showCreateForm = false">Cancel</button>
+        <button class="btn btn-primary" @click="createScene">Create</button>
+        <button class="btn" @click="showCreateForm = false">Cancel</button>
       </div>
     </div>
 
@@ -106,18 +105,17 @@ onMounted(() => {
             v-model="editName"
             aria-label="New scene name"
             type="text" 
-            class="text-input"
             @keyup.enter="saveEdit"
             @keyup.escape="cancelEdit"
           />
-          <button class="btn btn-success btn-sm" @click="saveEdit">Save</button>
-          <button class="btn btn-secondary btn-sm" @click="cancelEdit">Cancel</button>
+          <button class="btn btn-primary" @click="saveEdit">Save</button>
+          <button class="btn" @click="cancelEdit">Cancel</button>
         </div>
         
         <template v-else>
           <RouterLink class="scene-info" :to="`/scenes/${scene.id}`">
             <span class="scene-icon"><UiIcon name="scenes" /></span>
-            <span class="scene-name">{{ scene.name }}</span>
+            <span>{{ scene.name }}</span>
           </RouterLink>
           
           <div class="scene-actions">

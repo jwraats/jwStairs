@@ -66,7 +66,6 @@ onMounted(store.fetchShows)
         <p v-else-if="!shows.length" class="empty-state">No shows available on this controller.</p>
         <div v-else class="shows-grid">
           <button v-for="show in shows" :key="show" class="show-card"
-            :class="{ active: !store.unavailable && store.currentShow === show }"
             :aria-current="!store.unavailable && store.currentShow === show ? 'true' : undefined"
             :disabled="store.sending" @click="play(show)">
             <ShowArtwork :show="show" />
@@ -87,7 +86,7 @@ onMounted(store.fetchShows)
           </button>
         </div>
         <div id="playback-settings" class="controls-body" :class="{ expanded: controlsOpen }">
-          <div class="speed-field">
+          <div>
             <div class="field-line">
               <label for="animation-speed">Animation speed</label>
               <output for="animation-speed">{{ percentage }}%</output>
@@ -104,7 +103,7 @@ onMounted(store.fetchShows)
               </div>
             </div>
           </div>
-          <div class="order-field">
+          <div>
             <label for="color-order">Color order</label>
             <select id="color-order" v-model="colorOrder" class="select-input">
               <option v-for="order in colorOrders" :key="order" :value="order">{{ order }}</option>
@@ -141,11 +140,11 @@ onMounted(store.fetchShows)
 .count { font: .74rem var(--mono); color: var(--muted); }
 .shows-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .85rem; }
 .show-card { text-align: left; padding: 0; min-width: 0; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 11px; }
-.show-card:hover, .show-card.active { border-color: var(--accent); box-shadow: 0 2px 8px #2c184b15; }
+.show-card:hover, .show-card[aria-current=true] { border-color: var(--accent); box-shadow: 0 2px 8px #2c184b15; }
 .card-info { display: flex; align-items: center; justify-content: space-between; gap: .35rem; padding: .7rem .75rem; min-height: 51px; }
 .show-name { font-size: .875rem; font-weight: 640; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .play-icon { flex-shrink: 0; display: grid; place-items: center; height: 24px; width: 24px; border-radius: 50%; background: var(--well); color: var(--muted); }
-.show-card:hover .play-icon, .show-card.active .play-icon { background: var(--tint); color: var(--accent); }
+.show-card:hover .play-icon, .show-card[aria-current=true] .play-icon { background: var(--tint); color: var(--accent); }
 .offline { display: flex; align-items: center; justify-content: space-between; gap: .5rem; color: var(--muted); font-size: .81rem; margin: -.25rem 0 .75rem; }
 .offline button { border: 0; background: transparent; color: var(--accent); font-weight: 600; display: inline-flex; align-items: center; gap: .3rem; min-height: 30px; }
 .controls-body { display: grid; gap: 1rem; margin-top: 1.15rem; }

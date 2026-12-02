@@ -1,4 +1,6 @@
-@import '@spectrum-css/tokens';
+@import '@spectrum-css/tokens/dist/css/global-vars.css';
+@import '@spectrum-css/tokens/dist/css/light-vars.css';
+@import '@spectrum-css/tokens/dist/css/dark-vars.css';
 
 :root {
   --bg: var(--spectrum-gray-75);
@@ -12,7 +14,6 @@
   --tint: var(--spectrum-purple-100);
   --danger: var(--spectrum-negative-content-color-default);
   --success: var(--spectrum-positive-content-color-default);
-  --gap: var(--spectrum-spacing-300);
   --radius: 14px;
   --mono: 'IBM Plex Mono', Consolas, monospace;
   font-family: Inter, 'Segoe UI', sans-serif;
@@ -60,8 +61,8 @@ svg { flex-shrink: 0; vertical-align: middle; }
   background: var(--surface); color: var(--ink); font-size: .875rem; font-weight: 580; cursor: pointer;
 }
 .btn:hover:enabled, .btn-back:hover, .btn-icon:hover, .layout-view button:hover:enabled, .file-button:hover { background: var(--well); }
-.btn-primary, .btn-success, .layout-view button.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); }
-.btn-primary:hover:enabled, .btn-success:hover:enabled, .layout-view button.primary:hover:enabled { background: var(--spectrum-purple-1000); }
+.btn-primary, .layout-view button.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.btn-primary:hover:enabled, .layout-view button.primary:hover:enabled { background: var(--spectrum-purple-1000); }
 .btn-danger { color: var(--danger); border-color: color-mix(in srgb,var(--danger) 32%,var(--line)); }
 .btn-icon { min-width: 42px; padding: .45rem; }
 input[type=text], input[type=number], select { min-width: 0; max-width: 100%; min-height: 42px; background-color: var(--surface); color: var(--ink); border: 1px solid var(--field-line); border-radius: 7px; padding: .45rem .65rem; }

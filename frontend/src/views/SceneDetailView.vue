@@ -54,7 +54,7 @@ watch(sceneId, (id, _, onCleanup) => {
     </div>
     
     <div v-else-if="scenesStore.currentScene" class="scene-content">
-      <section class="info-section surface">
+      <section class="surface">
         <h2>Scene Information</h2>
         <div class="info-grid">
           <div class="info-item">
@@ -72,7 +72,7 @@ watch(sceneId, (id, _, onCleanup) => {
         </div>
       </section>
 
-      <section class="frames-section surface">
+      <section class="surface">
         <h2>Frames</h2>
         
         <div v-if="scenesStore.currentFrames.length === 0" class="empty-state">

@@ -184,9 +184,7 @@ h3 { font-size: 1.05rem; margin-bottom: 0.55rem; }
 .controls > .loop { display: flex; align-items: center; gap: 0.4rem; min-height: 2.2rem; }
 .show-picker { flex: 1 1 12rem; max-width: 22rem; min-width: 0; }
 input[type='color'] { min-height: 44px; padding: 3px; border: 1px solid var(--field-line); border-radius: 6px; background: var(--surface); }
-select { min-width: 0; }
-button, .file-button { cursor: pointer; }
-button:disabled, input:disabled { opacity: 0.55; cursor: default; }
-.hint, .error { margin-top: 0.35rem; font-size: 0.875rem; color: var(--muted); }
-.error { color: var(--danger); }
+input:disabled { opacity: 0.55; cursor: default; }
+.hint, .error { margin-top: 0.35rem; font-size: 0.875rem; }
+.hint { color: var(--muted); }
 </style>
