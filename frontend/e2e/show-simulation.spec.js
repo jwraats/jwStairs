@@ -78,3 +78,28 @@ test('runs built-in effects and imported show JSON without a controller', async 
   await page.getByRole('button', { name: 'Play preview' }).click()
   await expect.poll(() => virtualColor(top, 14, 'right')).toEqual([0, 255, 0, 255])
 })
+
+test('projects solid treads from the editable layout and rotates them with the LEDs', async ({ page }) => {
+  await page.route('**/api/led-layout', route => route.fulfill({ status: 204 }))
+  await page.route('**/scenes', route => route.fulfill({ json: [] }))
+  await page.goto('/led-layout')
+
+  const orbit = stepInView(page, '3D view')
+  const treads = orbit.locator('polygon.tread')
+  const points = () => treads.evaluateAll(faces => faces.map(face => face.getAttribute('points')))
+  await expect(treads).toHaveCount(14)
+  const initial = await points()
+  await page.getByRole('slider', { name: 'Rotate 3D view' }).fill('-36')
+  await expect.poll(points).not.toEqual(initial)
+  const rotated = await points()
+
+  await page.getByLabel('Step from the bottom').selectOption('2')
+  await page.getByLabel('Right Y (strip spans)').fill('0.85')
+  await page.getByLabel('Right Y (strip spans)').blur()
+  await expect.poll(points).not.toEqual(rotated)
+  await expect(orbit.getByRole('button', { name: 'Step 2', exact: true })).toHaveAttribute('aria-pressed', 'true')
+
+  await page.getByLabel('Staircase view projection').selectOption('front')
+  await expect(stepInView(page, 'Front view')).toBeVisible()
+  await expect(stepInView(page, 'Top view')).toBeVisible()
+})

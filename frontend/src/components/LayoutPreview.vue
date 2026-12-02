@@ -1,10 +1,12 @@
 <script setup>
 import { computed, ref } from 'vue'
 import LayoutLights from '@/components/LayoutLights.vue'
+import StairTreads from '@/components/StairTreads.vue'
+import { projectTreads } from '@/services/stairTreads'
 
 const props = defineProps(['steps', 'activeStep', 'activeLed', 'pixels'])
 const emit = defineEmits(['select'])
-const angle = ref(28)
+const angle = ref(20)
 const secondaryView = ref('orbit')
 const width = 480
 const height = 340
@@ -15,7 +17,10 @@ const projections = computed(() => {
   const sin = Math.sin(radians)
   return {
     top: ({ x, y }) => [x, -y],
-    orbit: ({ x, y, z }) => [x * cos + y * sin, (x * sin - y * cos) * 0.4 - z * 0.92],
+    orbit: ({ x, y, z }) => {
+      const depth = x * sin - y * cos
+      return [x * cos + y * sin, depth * 0.42 - z * 0.908, depth * 0.908 + z * 0.42]
+    },
     front: ({ x, z }) => [x, -z],
     side: ({ y, z }) => [y, -z],
   }
@@ -24,13 +29,16 @@ const projections = computed(() => {
 function makeDiagram(view, title, labels) {
   const project = projections.value[view]
   const points = props.steps.flatMap(step => [project(step.left), project(step.right)])
-  const xs = points.map(([x]) => x)
-  const ys = points.map(([, y]) => y)
+  const treads = view === 'orbit' ? projectTreads(props.steps, project) : null
+  const bounds = treads ? treads.flatMap(tread => tread.bounds) : points
+  const xs = bounds.map(([x]) => x)
+  const ys = bounds.map(([, y]) => y)
   const lowX = Math.min(...xs)
   const lowY = Math.min(...ys)
   const highX = Math.max(...xs)
   const highY = Math.max(...ys)
-  const scale = Math.min((width - 100) / ((highX - lowX) || 1), (height - 46) / ((highY - lowY) || 1))
+  const inset = treads ? 32 : 46
+  const scale = Math.min((width - 100) / ((highX - lowX) || 1), (height - inset) / ((highY - lowY) || 1))
   const place = ([x, y]) => [width / 2 + (x - (lowX + highX) / 2) * scale,
     height / 2 + (y - (lowY + highY) / 2) * scale]
   const rows = props.steps.map((step, index) => {
@@ -43,33 +51,37 @@ function makeDiagram(view, title, labels) {
   return {
     view, title, labels, rows,
     activeLed: props.activeLed && place(project(props.activeLed)),
-    edges: ['left', 'right'].map(side => rows.map(row => row[side].join(',')).join(' ')),
+    edges: treads ? [] : ['left', 'right'].map(side => rows.map(row => row[side].join(',')).join(' ')),
+    treads: treads?.map(({ number, faces }) => ({
+      number,
+      faces: faces.map(face => ({ ...face, points: face.points.map(place) })),
+    })),
   }
 }
 
 const diagrams = computed(() => [
-  makeDiagram('top', 'Top view', { horizontal: 'X+', vertical: 'Y+' }),
   secondaryView.value === 'orbit'
     ? makeDiagram('orbit', '3D view', { vertical: 'Z+' })
     : makeDiagram(secondaryView.value, secondaryView.value === 'front' ? 'Front view' : 'Side view', {
       horizontal: secondaryView.value === 'front' ? 'X+' : 'Y+', vertical: 'Z+',
     }),
+  makeDiagram('top', 'Top view', { horizontal: 'X+', vertical: 'Y+' }),
 ])
 </script>
 
 <template>
   <div class="diagrams">
-    <figure v-for="diagram in diagrams" :key="diagram.view" class="diagram">
+    <figure v-for="diagram in diagrams" :key="diagram.view" class="diagram" :class="{ 'staircase-stage': diagram.treads }">
       <figcaption class="diagram-heading">
         <h3>{{ diagram.title }}</h3>
-        <select v-if="diagram.view !== 'top'" v-model="secondaryView" aria-label="Right diagram projection">
+        <select v-if="diagram.view !== 'top'" v-model="secondaryView" aria-label="Staircase view projection">
           <option value="orbit">3D</option>
           <option value="front">Front · XZ</option>
           <option value="side">Side · YZ</option>
         </select>
       </figcaption>
       <svg :viewBox="`0 0 ${width} ${height}`" role="group" :aria-label="`${diagram.title} LED map`" :class="{ simulating: pixels }">
-        <g aria-hidden="true">
+        <g v-if="!diagram.treads" aria-hidden="true">
           <line v-for="row in 6" :key="row" class="grid-line" x1="10" :x2="width - 10"
             :y1="row * 50" :y2="row * 50" />
           <polyline v-for="(edge, index) in diagram.edges" :key="index" :points="edge" class="edge" />
@@ -77,6 +89,7 @@ const diagrams = computed(() => [
           <text x="34" y="258" text-anchor="middle" class="axis-label">{{ diagram.labels.vertical }}</text>
           <text v-if="diagram.labels.horizontal" x="72" y="300" class="axis-label">{{ diagram.labels.horizontal }}</text>
         </g>
+        <StairTreads v-else :treads="diagram.treads" />
         <g v-for="row in diagram.rows" :key="row.number" class="strip"
           :class="{ turn: row.isTurn, active: row.number === activeStep }"
           tabindex="0" role="button" :aria-label="`Step ${row.number}`" :aria-pressed="row.number === activeStep"
@@ -89,7 +102,8 @@ const diagrams = computed(() => [
           <text v-if="row.showNumber" class="step-number" :x="row.left[0] - 11" :y="row.left[1] + 4"
             text-anchor="end">{{ row.number }}</text>
         </g>
-        <LayoutLights v-if="pixels" :width="width" :height="height" :rows="diagram.rows" :pixels="pixels" />
+        <LayoutLights v-if="pixels" :width="width" :height="height" :rows="diagram.rows" :pixels="pixels"
+          :treads="diagram.treads" />
         <circle v-if="diagram.activeLed" class="selected-led" aria-hidden="true"
           :cx="diagram.activeLed[0]" :cy="diagram.activeLed[1]" r="5" />
       </svg>
@@ -108,6 +122,13 @@ const diagrams = computed(() => [
 <style scoped>
 .diagrams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .diagram { min-width: 0; border-radius: 10px; padding: 0.7rem 0.9rem; background: #172238; color: #e7eefb; }
+.staircase-stage { background: #151929; }
+.staircase-stage > svg {
+  border-radius: 7px;
+  background: radial-gradient(ellipse at 68% 32%, #31294465, transparent 64%),
+    radial-gradient(#8b90b22b .75px, transparent 1px) 0 0 / 14px 14px,
+    radial-gradient(ellipse at 34% 75%, #193144, #101320 71%);
+}
 .diagram-heading { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-height: 2rem; }
 h3 { font-size: 1.05rem; }
 select { color-scheme: dark; max-width: 55%; border: 1px solid #495a75; border-radius: 6px; background: #142037; color: #e7eefb; padding: 0.25rem 0.4rem; }
@@ -129,6 +150,11 @@ svg { display: block; width: 100%; max-height: 375px; }
 .simulating .strip.active .strip-line { stroke: #536884; }
 .simulating .left-end, .simulating .right-end { opacity: 0.5; }
 .simulating .selected-led { fill: none; stroke: #edf5ff; stroke-width: 1.2; }
+.staircase-stage .strip-line { stroke: #6f809b; stroke-width: 1.7; }
+.staircase-stage .strip:hover .strip-line, .staircase-stage .strip:focus-visible .strip-line,
+.staircase-stage .strip.active .strip-line { stroke: #f0f7ff; stroke-width: 2.5; }
+.staircase-stage .simulating .strip:not(:hover, :focus-visible) :is(.strip-line, .step-number, .left-end, .right-end) { opacity: 0; }
+.staircase-stage .simulating .selected-led { opacity: .65; }
 .orbit, .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 0.7rem; font-size: 0.875rem; color: #c2cde1; }
 .orbit input { flex: 1; accent-color: #9deff2; }
 .legend { color: var(--muted); margin-top: 0.75rem; column-gap: 1.1rem; }
