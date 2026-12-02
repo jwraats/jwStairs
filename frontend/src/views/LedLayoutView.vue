@@ -33,6 +33,8 @@ const controllerBusy = ref(false)
 const controllerError = ref('')
 const controllerNotice = ref('')
 const virtualPixels = shallowRef(null)
+const simulatorStage = ref(null)
+const simulatorFullscreen = ref(false)
 const revision = ref(0)
 const dirty = ref(false)
 const markersBusy = ref(false)
@@ -83,7 +85,34 @@ onMounted(async () => {
 onUnmounted(() => {
   disposed = true
   db?.close()
+  document.removeEventListener('fullscreenchange', syncFullscreen)
+  document.removeEventListener('keydown', closeOverlay)
+  if (document.fullscreenElement === simulatorStage.value) document.exitFullscreen?.()
 })
+
+// Browsers without the Fullscreen API (such as iPhone Safari) get a fixed overlay instead.
+function syncFullscreen() {
+  simulatorFullscreen.value = !!simulatorStage.value && document.fullscreenElement === simulatorStage.value
+}
+function closeOverlay(event) {
+  if (event.key === 'Escape') simulatorFullscreen.value = false
+}
+document.addEventListener('fullscreenchange', syncFullscreen)
+document.addEventListener('keydown', closeOverlay)
+
+async function toggleFullscreen() {
+  if (document.fullscreenElement) return document.exitFullscreen()
+  if (simulatorFullscreen.value) {
+    simulatorFullscreen.value = false
+    return
+  }
+  try {
+    if (!document.fullscreenEnabled || !simulatorStage.value?.requestFullscreen) throw new Error('Unsupported')
+    await simulatorStage.value.requestFullscreen({ navigationUI: 'hide' })
+  } catch {
+    simulatorFullscreen.value = true
+  }
+}
 
 async function save() {
   try {
@@ -392,9 +421,12 @@ async function uploadLayout(event) {
         </div>
         <p v-if="controllerError" class="notice" aria-live="polite">{{ controllerError }}</p>
         <p v-if="controllerNotice" class="status" aria-live="polite">{{ controllerNotice }}</p>
-        <ShowSimulation :initial-show="route.query.preview" :led-count="ledCount" @frame="virtualPixels = $event" />
-        <LayoutPreview :steps="steps" :active-step="stepNumber" :active-led="selectedLed"
-          :pixels="virtualPixels" @select="selectStep" />
+        <div ref="simulatorStage" class="simulator-stage" :class="{ fullscreen: simulatorFullscreen }">
+          <ShowSimulation :initial-show="route.query.preview" :led-count="ledCount" :fullscreen="simulatorFullscreen"
+            @frame="virtualPixels = $event" @toggle-fullscreen="toggleFullscreen" />
+          <LayoutPreview :steps="steps" :active-step="stepNumber" :active-led="selectedLed"
+            :pixels="virtualPixels" :fullscreen="simulatorFullscreen" @select="selectStep" />
+        </div>
         <div class="led-inspector">
           <label for="led-address">LED address</label>
           <input id="led-address" type="number" min="0" :max="ledCount - 1" :value="ledAddress" @change="selectLed" />
@@ -534,6 +566,10 @@ p { color: var(--muted); }
 .workspace { display: grid; grid-template-columns: minmax(295px, 0.76fr) minmax(0, 1.24fr); gap: 1rem; align-items: start; }
 .panel h2 { font-size: 1.2rem; margin: 0 0 0.65rem; color: var(--ink); }
 .spatial-map { margin-bottom: 1rem; }
+.simulator-stage.fullscreen {
+  position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column;
+  padding: clamp(0.6rem, 2vw, 1.2rem); background: var(--bg); overflow: auto;
+}
 .led-inspector, .led-inspector dl { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem; }
 .led-inspector { margin-top: 0.8rem; align-items: center; gap: 0.65rem; }
 .led-inspector input { width: 5.5rem; }

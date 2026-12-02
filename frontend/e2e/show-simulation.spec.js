@@ -45,7 +45,8 @@ test('previews saved frames on both maps using physical wiring and timing', asyn
   await page.clock.runFor(450)
   expect(await virtualColor(top, 2, 'left')).toEqual([255, 0, 0, 255])
   expect(await virtualColor(orbit, 2, 'right')).toEqual([0, 255, 0, 255])
-  await page.clock.runFor(300)
+  // Each frame of 710 LEDs adds about 21.7 ms of SPI transfer on the real controller.
+  await page.clock.runFor(320)
   expect(await virtualColor(top, 2, 'left')).toEqual([0, 0, 0, 0])
   await page.clock.runFor(210)
   await expect(page.getByText('Preview finished.')).toBeVisible()
@@ -101,5 +102,71 @@ test('projects solid treads from the editable layout and rotates them with the L
 
   await page.getByLabel('Staircase view projection').selectOption('front')
   await expect(stepInView(page, 'Front view')).toBeVisible()
+  await expect(stepInView(page, 'Top view')).toBeVisible()
+})
+
+test('shows dim LEDs as lit, like the physical WS2812B strip', async ({ page }) => {
+  await page.route('**/api/led-layout', route => route.abort())
+  await page.route('**/scenes', route => route.abort())
+  await page.goto('/led-layout')
+  await page.getByLabel('Import show JSON').setInputFiles({
+    name: 'dim-show.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ frames: [
+      { orderNr: 1, waitTillNextFrame: 1000, leds: [{ ledNr: 0, colorRed: 15 }, { ledNr: 47, colorBlue: 128 }] },
+    ] })),
+  })
+  await page.getByRole('checkbox', { name: 'Loop' }).check()
+  await page.getByRole('button', { name: 'Play preview' }).click()
+  const top = stepInView(page, 'Top view')
+  // Linear LED light shown through the screen's gamma curve: 15 -> 70 and 128 -> 186.
+  await expect.poll(() => virtualColor(top, 1, 'left')).toEqual([70, 0, 0, 255])
+  expect(await virtualColor(top, 1, 'right')).toEqual([0, 0, 186, 255])
+})
+
+async function virtualColorAlong(map, step, fraction) {
+  return map.locator('canvas').evaluate((canvas, { step, fraction }) => {
+    const row = canvas.closest('svg').querySelector(`[aria-label="Step ${step}"]`)
+    const [left, right] = ['left', 'right'].map(end => row.querySelector(`.${end}-end`))
+      .map(marker => ['cx', 'cy'].map(name => Number(marker.getAttribute(name))))
+    const x = Math.round((left[0] + (right[0] - left[0]) * fraction) * 2)
+    const y = Math.round((left[1] + (right[1] - left[1]) * fraction) * 2)
+    return [...canvas.getContext('2d').getImageData(x, y, 1, 1).data]
+  }, { step, fraction })
+}
+
+test('dims LEDs hidden behind a nearer tread instead of switching them off', async ({ page }) => {
+  await page.route('**/api/led-layout', route => route.fulfill({ status: 204 }))
+  await page.route('**/scenes', route => route.fulfill({ json: [] }))
+  await page.goto('/led-layout')
+  // In the default view, the tread of step 13 overlaps the middle of step 12 (LEDs 560-609) in the turn.
+  const step12 = Array.from({ length: 50 }, (_, i) => ({ ledNr: 560 + i, colorRed: 255, colorGreen: 255, colorBlue: 255 }))
+  await page.getByLabel('Import show JSON').setInputFiles({
+    name: 'step-12.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ frames: [{ orderNr: 1, waitTillNextFrame: 1000, leds: step12 }] })),
+  })
+  await page.getByRole('checkbox', { name: 'Loop' }).check()
+  await page.getByRole('button', { name: 'Play preview' }).click()
+  const orbit = stepInView(page, '3D view')
+  await expect.poll(() => virtualColorAlong(orbit, 12, 0)).toEqual([255, 255, 255, 255])
+  const hidden = await virtualColorAlong(orbit, 12, 31 / 49)
+  expect(hidden[3]).toBeGreaterThan(20)
+  expect(hidden[3]).toBeLessThan(255)
+})
+
+test('opens the simulator in full screen and closes it again', async ({ page }) => {
+  await page.route('**/api/led-layout', route => route.fulfill({ status: 204 }))
+  await page.route('**/scenes', route => route.fulfill({ json: [] }))
+  await page.goto('/led-layout')
+  await page.getByRole('button', { name: 'Full screen', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Exit full screen' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(stepInView(page, '3D view')).toBeVisible()
+  await expect(stepInView(page, 'Top view')).toHaveCount(0)
+  const box = await stepInView(page, '3D view').boundingBox()
+  expect(box.width).toBeGreaterThan(page.viewportSize().width * 0.8)
+
+  await page.getByRole('button', { name: 'Play preview' }).click()
+  await expect(page.getByText('Playing in this browser.')).toBeVisible()
+  await page.getByRole('button', { name: 'Exit full screen' }).click()
+  await expect(page.getByRole('button', { name: 'Full screen', exact: true })).toBeVisible()
   await expect(stepInView(page, 'Top view')).toBeVisible()
 })

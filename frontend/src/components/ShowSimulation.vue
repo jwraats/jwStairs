@@ -1,13 +1,14 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import UiIcon from '@/components/UiIcon.vue'
 import { getFrames, getScenes } from '@/services/api'
 import { builtInPlayback, builtInShows, readShowFrames, scenePlayback } from '@/services/virtualShows'
 
 const route = useRoute()
 const heading = ref(null)
-const props = defineProps(['ledCount', 'initialShow'])
-const emit = defineEmits(['frame'])
+const props = defineProps(['ledCount', 'initialShow', 'fullscreen'])
+const emit = defineEmits(['frame', 'toggle-fullscreen'])
 const savedScenes = shallowRef([])
 const imported = shallowRef(null)
 const selection = ref(builtInShows.some(show => show.id === props.initialShow) ? props.initialShow : 'rainbow')
@@ -165,6 +166,9 @@ async function importShow(event) {
         </button>
         <button type="button" :disabled="!settingsInUse" @click="stop">Stop preview</button>
         <label class="file-button"><input type="file" accept="application/json,.json" @change="importShow" />Import show JSON</label>
+        <button type="button" :aria-pressed="!!fullscreen" @click="emit('toggle-fullscreen')">
+          <UiIcon :name="fullscreen ? 'collapse' : 'expand'" :size="17" />{{ fullscreen ? 'Exit full screen' : 'Full screen' }}
+        </button>
       </div>
     </div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>

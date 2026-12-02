@@ -8,6 +8,8 @@ export const builtInShows = [
   { id: 'color', name: 'Solid Color', primary: true },
 ]
 
+import { frameTransferMs } from './ledLight.js'
+
 const scanChannels = { knightrider: 16, knightrider_green: 8, knightrider_blue: 0 }
 const scanTail = 15
 const channel = value => Math.max(0, Math.min(255, Number(value) || 0))
@@ -24,10 +26,12 @@ export function builtInPlayback(show, count, primary, secondary) {
   const second = Number.parseInt(secondary.slice(1), 16)
   let previousTick = -1
   let pixels
+  // The controller sends a frame and only then waits, so each step lasts the delay plus the transfer.
+  const scan = scanChannels[show]
+  const stepMs = (scan !== undefined ? 10 : 25) + frameTransferMs(count)
 
   return elapsed => {
-    const scan = scanChannels[show]
-    const step = Math.floor(elapsed / (scan !== undefined ? 10 : 25))
+    const step = Math.floor(elapsed / stepMs)
     const tick = show === 'color' ? 0 : show === 'colorwipe' ? Math.min(step, count - 1) : step
     if (tick === previousTick) return pixels
     previousTick = tick
@@ -66,10 +70,12 @@ export function readShowFrames(payload) {
 
 export function scenePlayback(payload, count, repeat) {
   const frames = readShowFrames(payload)
+  // Each frame is visible once its SPI transfer finishes and stays until the next one has been sent.
+  const transfer = frameTransferMs(count)
   let end = 0
   const cues = frames.map(({ waitTillNextFrame, leds }) => {
     const start = end
-    end += waitTillNextFrame
+    end += transfer + waitTillNextFrame
     return { start, leds }
   })
 
