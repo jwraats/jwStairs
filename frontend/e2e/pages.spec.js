@@ -40,11 +40,15 @@ test.describe('JW Stairs Pages', () => {
     await page.screenshot({ path: 'e2e/screenshots/scene-detail-page.png', fullPage: true })
   })
 
-  test('Scene details show the preview and full LED count for each frame', async ({ page }) => {
+  test('Scene details show the GIF preview and full LED count for each frame', async ({ page }) => {
     await page.route('**/scenes/42', route => {
       if (route.request().isNavigationRequest()) return route.fallback()
       return route.fulfill({ json: { id: 42, name: 'Stair lights' } })
     })
+    await page.route('**/scenes/42/preview.gif', route => route.fulfill({
+      contentType: 'image/gif',
+      body: Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'),
+    }))
     await page.route('**/scenes/42/frames', route => route.abort())
     await page.route('**/scenes/42/frames/preview', route => route.fulfill({
       json: [{
@@ -60,6 +64,18 @@ test.describe('JW Stairs Pages', () => {
     await page.goto('/scenes/42')
 
     await expect(page.getByRole('heading', { name: 'Stair lights' })).toBeVisible()
+    const preview = page.getByRole('img', { name: 'Simulated staircase lighting for Stair lights' })
+    await expect(preview).toBeVisible()
+    await page.getByRole('button', { name: 'Hide GIF preview' }).click()
+    await expect(preview).toHaveCount(0)
+
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'Show GIF preview' })).toBeVisible()
+    await expect(preview).toHaveCount(0)
+    await page.getByRole('button', { name: 'Show GIF preview' }).click()
+    await expect(preview).toBeVisible()
+
     await expect(page.getByText('710 LEDs')).toBeVisible()
     await expect(page.locator('.led-dot')).toHaveCount(10)
     await expect(page.getByText('+700 more')).toBeVisible()

@@ -1,7 +1,8 @@
 <script setup>
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import UiIcon from '@/components/UiIcon.vue'
+import { scenePreviewUrl } from '@/services/api'
 import { useScenesStore } from '@/stores/scenes'
 import { useShowsStore } from '@/stores/shows'
 
@@ -11,6 +12,13 @@ const scenesStore = useScenesStore()
 const showsStore = useShowsStore()
 
 const sceneId = computed(() => parseInt(route.params.id))
+const previewVisible = ref(false)
+const previewState = ref('loading')
+
+function togglePreview() {
+  previewVisible.value = !previewVisible.value || previewState.value === 'error'
+  previewState.value = 'loading'
+}
 
 async function playScene() {
   if (scenesStore.currentScene) {
@@ -26,6 +34,8 @@ function goBack() {
 }
 
 watch(sceneId, (id, _, onCleanup) => {
+  previewVisible.value = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  previewState.value = 'loading'
   const controller = new AbortController()
   onCleanup(() => controller.abort())
   scenesStore.fetchScene(id, controller.signal)
@@ -54,6 +64,28 @@ watch(sceneId, (id, _, onCleanup) => {
     </div>
     
     <div v-else-if="scenesStore.currentScene" class="scene-content">
+      <section v-if="scenesStore.currentFrames.length" class="surface" aria-labelledby="scene-preview-title">
+        <div class="preview-header">
+          <h2 id="scene-preview-title">Show preview</h2>
+          <button class="btn" @click="togglePreview">
+            {{ previewState === 'error' ? 'Retry GIF preview' : previewVisible ? 'Hide GIF preview' : 'Show GIF preview' }}
+          </button>
+        </div>
+        <p v-if="previewVisible && previewState === 'loading'" class="hint" role="status">Loading preview…</p>
+        <p v-if="previewState === 'error'" class="hint" role="status">The GIF preview is unavailable.</p>
+        <img
+          v-if="previewVisible && previewState !== 'error'"
+          v-show="previewState === 'ready'"
+          class="scene-preview"
+          :src="scenePreviewUrl(sceneId)"
+          :alt="`Simulated staircase lighting for ${scenesStore.currentScene.name}`"
+          width="416"
+          height="300"
+          @load="previewState = 'ready'"
+          @error="previewState = 'error'"
+        />
+      </section>
+
       <section class="surface">
         <h2>Scene Information</h2>
         <div class="info-grid">
@@ -123,6 +155,10 @@ watch(sceneId, (id, _, onCleanup) => {
 .header-content h1, .info-value { overflow-wrap: anywhere; }
 .scene-content, .frames-list { display: grid; gap: 1rem; }
 h2 { margin-bottom: 1rem; }
+.preview-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .65rem; }
+.preview-header h2 { margin-bottom: 0; }
+.preview-header + .hint, .scene-preview { margin-top: .85rem; }
+.scene-preview { display: block; width: min(100%, 416px); height: auto; margin-inline: auto; border-radius: 8px; }
 .info-grid { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit,minmax(120px,1fr)); }
 .info-item, .frame-card { background: var(--bg); padding: 1rem; border-radius: 8px; }
 .info-label, .frame-delay, .led-count, .more-leds, .hint { color: var(--muted); font-size: .85rem; }

@@ -36,6 +36,10 @@ export async function getScene(id, signal) {
   return handleResponse(response)
 }
 
+export function scenePreviewUrl(id) {
+  return `${API_BASE}/scenes/${id}/preview.gif`
+}
+
 export async function createScene(name) {
   const response = await fetch(`${API_BASE}/scenes`, {
     method: 'POST',
