@@ -97,7 +97,7 @@ export async function addFrames(sceneId, frames) {
 
 // Shows API
 export async function getShows() {
-  const response = await fetch(`${API_BASE}/shows`)
+  const response = await fetch(`${API_BASE}/shows`, { signal: AbortSignal.timeout(7000) })
   return handleResponse(response)
 }
 

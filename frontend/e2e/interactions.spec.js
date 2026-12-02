@@ -62,7 +62,7 @@ test.describe('Animation Controls Interactions', () => {
     await page.goto('/')
 
     // Verify turn off button exists with correct text and class
-    const turnOffButton = page.getByText('🔌 Turn Off LEDs')
+    const turnOffButton = page.getByRole('button', { name: 'Turn off LEDs' })
     await expect(turnOffButton).toBeVisible()
     await expect(turnOffButton).toHaveClass(/btn-danger/)
 
@@ -221,11 +221,8 @@ test.describe('Responsive Elements and Attributes', () => {
   test('Header contains logo and app title', async ({ page }) => {
     await page.goto('/')
 
-    // Verify the logo icon
-    await expect(page.getByText('💡')).toBeVisible()
-
-    // Verify the app title
-    await expect(page.getByRole('heading', { name: 'JW Stairs' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'JW Stairs home' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Animation studio' })).toBeVisible()
 
     // Verify the header element exists
     await expect(page.locator('header.app-header')).toBeVisible()
@@ -256,7 +253,7 @@ test.describe('Responsive Elements and Attributes', () => {
     // Verify all control labels are present
     await expect(page.getByLabel('Animation Speed')).toBeVisible()
     await expect(page.getByText('Primary Color')).toBeVisible()
-    await expect(page.getByText('Secondary Color (Theatre Chase)')).toBeVisible()
+    await expect(page.getByLabel('Secondary color')).toBeVisible()
     await expect(page.getByText('Color Order')).toBeVisible()
     await expect(page.getByText('Repeat Animation')).toBeVisible()
 

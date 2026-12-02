@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
+import { useRoute } from 'vue-router'
 import LayoutPhoto from '@/components/LayoutPhoto.vue'
 import LayoutPreview from '@/components/LayoutPreview.vue'
 import ShowSimulation from '@/components/ShowSimulation.vue'
@@ -12,6 +13,7 @@ import { openLayoutStorage, readLayout, writeLayout } from '@/services/ledLayout
 import { calibrationMinutes, getStepMarkers } from '@/services/ledPositionMarkers'
 import { playPositionMarkers } from '@/services/playPositionMarkers'
 
+const route = useRoute()
 const example = importLayout(exampleStaircase)
 const steps = ref(example.steps)
 const unit = ref(example.unit)
@@ -390,7 +392,7 @@ async function uploadLayout(event) {
         </div>
         <p v-if="controllerError" class="notice" aria-live="polite">{{ controllerError }}</p>
         <p v-if="controllerNotice" class="status" aria-live="polite">{{ controllerNotice }}</p>
-        <ShowSimulation :led-count="ledCount" @frame="virtualPixels = $event" />
+        <ShowSimulation :initial-show="route.query.preview" :led-count="ledCount" @frame="virtualPixels = $event" />
         <LayoutPreview :steps="steps" :active-step="stepNumber" :active-led="selectedLed"
           :pixels="virtualPixels" @select="selectStep" />
         <div class="led-inspector">
@@ -526,58 +528,55 @@ async function uploadLayout(event) {
 .layout-view { max-width: 1260px; margin: auto; }
 .intro { display: flex; justify-content: space-between; align-items: end; gap: 1rem; margin-bottom: 1.4rem; }
 .intro h1 { font-size: clamp(1.7rem, 3vw, 2.45rem); line-height: 1.2; margin-bottom: 0.35rem; }
-p { color: #b7c1d6; }
-.summary { flex-shrink: 0; color: #d7ddef; }
-.summary strong { color: #99f6e4; }
+p { color: var(--muted); }
+.summary { flex-shrink: 0; color: var(--ink); }
+.summary strong { color: var(--accent); }
 .workspace { display: grid; grid-template-columns: minmax(295px, 0.76fr) minmax(0, 1.24fr); gap: 1rem; align-items: start; }
-.panel { background: #1a1a2e; padding: 1.15rem; border: 1px solid #333750; border-radius: 14px; min-width: 0; }
-.panel h2 { font-size: 1.2rem; margin: 0 0 0.65rem; color: #f0f3ff; }
+.panel h2 { font-size: 1.2rem; margin: 0 0 0.65rem; color: var(--ink); }
 .spatial-map { margin-bottom: 1rem; }
 .led-inspector, .led-inspector dl { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem; }
 .led-inspector { margin-top: 0.8rem; align-items: center; gap: 0.65rem; }
 .led-inspector input { width: 5.5rem; }
 .led-inspector dl { margin: 0; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
-.led-inspector dt { color: #a7b6d0; }
+.led-inspector dt { color: var(--muted); }
 .led-inspector dd { margin: 0 0.5rem 0 0; }
 .marker-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(185px, 0.32fr); gap: 1.4rem; margin: 1rem 0; }
 .marker-panel h3 { font-size: 1rem; margin-bottom: 0.4rem; }
-.marker-list { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.35rem 0.6rem; font-size: 0.875rem; }
+.marker-list { padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.35rem 0.6rem; font-size: 0.875rem; }
 .marker-list li { display: flex; align-items: center; flex-wrap: wrap; gap: 0.3rem; }
-.marker-list li span:last-child { color: #b7c1d6; }
+.marker-list li span:last-child { color: var(--muted); }
 .swatch { display: inline-block; flex: 0 0 0.7rem; height: 0.7rem; border-radius: 50%; }
 .scale-form { margin-top: 0.7rem; }
 .scale-form input { width: 7rem; }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.55rem; margin-bottom: 0.6rem; }
 .panel-heading h2 { margin: 0; }
-.tag { border-radius: 99px; padding: 0.15rem 0.55rem; background: #3a3243; color: #ffe1af; font-size: 0.8rem; }
-.tag.verified { background: #203d41; color: #9aebcb; }
+.tag { border-radius: 99px; padding: 0.15rem 0.55rem; background: var(--well); color: var(--muted); font-size: 0.8rem; }
+.tag.verified { background: var(--tint); color: var(--success); }
 .step-select, .coordinates { display: grid; gap: 0.5rem; }
-.step-select { grid-template-columns: auto 1fr auto; margin: 0.3rem 0 0.75rem; }
+.step-select { grid-template-columns: 44px minmax(0,1fr) 44px; margin: 0.3rem 0 0.75rem; }
 .step-select button { font-size: 1.2rem; line-height: 1; }
 .calibration p, .photo-empty { font-size: 0.9rem; }
 .coordinates { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-fieldset { margin: 0.7rem 0; border: 1px solid #414764; border-radius: 8px; padding: 0.5rem; }
+fieldset { min-width: 0; margin: 0.7rem 0; border: 1px solid var(--line); border-radius: 8px; padding: 0.5rem; }
 legend { padding: 0 0.3rem; }
-legend span, label { color: #b7c1d6; font-size: 0.875rem; }
+legend span, label { color: var(--muted); font-size: 0.875rem; }
 .coordinates input { display: block; width: 100%; margin-top: 0.15rem; }
-input[type='number'], select { background: #111424; color: #f0f3ff; padding: 0.45rem; border: 1px solid #484e6b; border-radius: 6px; }
-input[readonly] { color: #b7c1d6; }
-input[type='checkbox'] { accent-color: #99f6e4; }
+
+input[readonly] { color: var(--muted); }
+input[type='checkbox'] { accent-color: var(--accent); }
 .verify { display: flex; gap: 0.5rem; align-items: center; }
 .reference { grid-column: 2; grid-row: 1 / span 2; }
 .share { grid-column: 1; grid-row: 2; }
 .photo-tools, .export-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin: 0.6rem 0; }
-.photo-tools span { color: #b7c1d6; font-size: 0.875rem; }
-.photo-empty { padding: 1rem; background: #111424; border-radius: 10px; }
+.photo-tools span { color: var(--muted); font-size: 0.875rem; }
+.photo-empty { padding: 1rem; background: var(--bg); border-radius: 10px; }
 .caption { font-size: 0.875rem; margin-top: 0.55rem; }
-button, .file-button { position: relative; font: inherit; font-size: 0.875rem; padding: 0.42rem 0.65rem; border: 1px solid #484e6b; border-radius: 6px; background: #20243b; color: #e2e8f0; cursor: pointer; }
-.file-button input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: inherit; }
-button:hover:enabled, .file-button:hover { border-color: #80baaf; }
-button[aria-pressed="true"], .primary { color: #b7faeb; border-color: #5aae9e; background: #203d41; }
-button:disabled, .file-button:has(input:disabled) { opacity: 0.55; cursor: default; }
-button:focus-visible, .file-button:focus-within, select:focus-visible, input:focus-visible { outline: 2px solid #99f6e4; outline-offset: 2px; }
-.notice { color: #ffbcad; margin: 0.4rem 0; }
-.status { color: #99f6e4; margin: 0.4rem 0; }
+
+button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: var(--tint); }
+
+
+.notice { color: var(--danger); margin: 0.4rem 0; }
+.status { color: var(--accent); margin: 0.4rem 0; }
 
 @media (max-width: 770px) {
   .intro { flex-direction: column; align-items: start; gap: 0.5rem; }

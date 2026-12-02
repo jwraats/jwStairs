@@ -1,10 +1,9 @@
 <script setup>
 import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import UiIcon from '@/components/UiIcon.vue'
 import { useScenesStore } from '@/stores/scenes'
 import { useShowsStore } from '@/stores/shows'
 
-const router = useRouter()
 const scenesStore = useScenesStore()
 const showsStore = useShowsStore()
 
@@ -16,7 +15,7 @@ const editName = ref('')
 async function createScene() {
   if (!newSceneName.value.trim()) return
   
-  await scenesStore.addScene(newSceneName.value.trim())
+  if (!await scenesStore.addScene(newSceneName.value.trim())) return
   newSceneName.value = ''
   showCreateForm.value = false
 }
@@ -30,6 +29,7 @@ async function saveEdit() {
   if (!editName.value.trim()) return
   
   await scenesStore.editScene(editingScene.value, editName.value.trim())
+  if (scenesStore.error) return
   editingScene.value = null
   editName.value = ''
 }
@@ -47,10 +47,6 @@ async function deleteScene(id) {
 
 async function playScene(sceneName) {
   await showsStore.playAnimation(sceneName, { repeat: false, percentage: 100 })
-}
-
-function viewScene(id) {
-  router.push(`/scenes/${id}`)
 }
 
 onMounted(() => {
@@ -71,10 +67,11 @@ onMounted(() => {
       </button>
     </header>
 
-    <div v-if="showCreateForm" class="create-form">
+    <div v-if="showCreateForm" class="create-form surface">
       <input 
         v-model="newSceneName" 
         type="text" 
+        aria-label="Scene name"
         placeholder="Scene name..."
         class="text-input"
         @keyup.enter="createScene"
@@ -85,6 +82,7 @@ onMounted(() => {
       </div>
     </div>
 
+    <p v-if="showsStore.error" class="error" role="alert">Couldn’t play the scene. {{ showsStore.error }}</p>
     <div v-if="scenesStore.loading" class="loading">
       Loading scenes...
     </div>
@@ -105,7 +103,8 @@ onMounted(() => {
       >
         <div v-if="editingScene === scene.id" class="scene-edit">
           <input 
-            v-model="editName" 
+            v-model="editName"
+            aria-label="New scene name"
             type="text" 
             class="text-input"
             @keyup.enter="saveEdit"
@@ -116,20 +115,20 @@ onMounted(() => {
         </div>
         
         <template v-else>
-          <div class="scene-info" @click="viewScene(scene.id)">
-            <span class="scene-icon">🎬</span>
+          <RouterLink class="scene-info" :to="`/scenes/${scene.id}`">
+            <span class="scene-icon"><UiIcon name="scenes" /></span>
             <span class="scene-name">{{ scene.name }}</span>
-          </div>
+          </RouterLink>
           
           <div class="scene-actions">
             <button class="btn-icon" title="Play" @click.stop="playScene(scene.name)">
-              ▶️
+              <UiIcon name="play" :size="17" />
             </button>
             <button class="btn-icon" title="Edit" @click.stop="startEdit(scene)">
-              ✏️
+              <UiIcon name="edit" :size="17" />
             </button>
             <button class="btn-icon" title="Delete" @click.stop="deleteScene(scene.id)">
-              🗑️
+              <UiIcon name="trash" :size="17" />
             </button>
           </div>
         </template>
@@ -139,176 +138,16 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.scenes-view {
-  max-width: 800px;
-  margin: 0 auto;
-}
-
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 2rem;
-}
-
-.page-header h1 {
-  color: #fff;
-  margin: 0;
-  font-size: 1.75rem;
-}
-
-.create-form {
-  background: #1a1a2e;
-  border-radius: 12px;
-  padding: 1.5rem;
-  margin-bottom: 2rem;
-}
-
-.text-input {
-  width: 100%;
-  padding: 0.75rem 1rem;
-  background: #2d3748;
-  border: 1px solid #4a5568;
-  border-radius: 8px;
-  color: #fff;
-  font-size: 1rem;
-  margin-bottom: 1rem;
-}
-
-.text-input:focus {
-  outline: none;
-  border-color: #667eea;
-}
-
-.form-actions {
-  display: flex;
-  gap: 0.75rem;
-}
-
-.btn {
-  padding: 0.75rem 1.5rem;
-  border: none;
-  border-radius: 8px;
-  font-size: 1rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.btn-sm {
-  padding: 0.5rem 1rem;
-  font-size: 0.875rem;
-}
-
-.btn-primary {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: #fff;
-}
-
-.btn-primary:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
-}
-
-.btn-success {
-  background: linear-gradient(135deg, #48bb78 0%, #38a169 100%);
-  color: #fff;
-}
-
-.btn-secondary {
-  background: #4a5568;
-  color: #fff;
-}
-
-.btn-secondary:hover {
-  background: #5a6578;
-}
-
-.scenes-list {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.scene-card {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 1rem 1.5rem;
-  background: #1a1a2e;
-  border-radius: 12px;
-  transition: all 0.2s ease;
-}
-
-.scene-card:hover {
-  background: #222240;
-}
-
-.scene-info {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  cursor: pointer;
-  flex: 1;
-}
-
-.scene-icon {
-  font-size: 1.5rem;
-}
-
-.scene-name {
-  color: #fff;
-  font-size: 1.125rem;
-  font-weight: 500;
-}
-
-.scene-actions {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.btn-icon {
-  width: 40px;
-  height: 40px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #2d3748;
-  border: none;
-  border-radius: 8px;
-  cursor: pointer;
-  font-size: 1.125rem;
-  transition: all 0.2s ease;
-}
-
-.btn-icon:hover {
-  background: #3d4a5c;
-  transform: scale(1.1);
-}
-
-.scene-edit {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  width: 100%;
-}
-
-.scene-edit .text-input {
-  margin-bottom: 0;
-  flex: 1;
-}
-
-.loading, .error, .empty-state {
-  text-align: center;
-  padding: 3rem;
-  color: #a0aec0;
-}
-
-.error {
-  color: #fc8181;
-}
-
-.empty-state p {
-  font-size: 1.125rem;
-}
+.scenes-view { max-width: 1000px; margin: auto; }
+.create-form { display: grid; gap: .85rem; margin-bottom: 1.25rem; }
+.form-actions, .scene-actions, .scene-info, .scene-edit, .scene-card { display: flex; align-items: center; gap: .5rem; }
+.scenes-list { display: grid; gap: .65rem; }
+.scene-card, .empty-state, .error, .loading { padding: .85rem 1rem; background: var(--surface); border-radius: var(--radius); border: 1px solid var(--line); }
+.scene-card { justify-content: space-between; }
+.scene-icon { flex-shrink: 0; width: 40px; height: 40px; display: grid; place-items: center; background: var(--tint); color: var(--accent); border-radius: 9px; }
+.scene-info { min-width: 0; gap: .8rem; font-weight: 600; overflow-wrap: anywhere; min-height: 44px; }
+.scene-info:hover { color: var(--accent); }
+.scene-edit { width: 100%; flex-wrap: wrap; }
+.scene-edit input { flex: 1 1 12rem; }
+@media (max-width: 500px) { .scene-card { flex-wrap: wrap; } .scene-actions { margin-left: auto; } }
 </style>

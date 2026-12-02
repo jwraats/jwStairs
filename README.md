@@ -13,6 +13,25 @@ JW.Stairs is an API-driven project for controlling LED lights on staircases, alo
 - Animations that are from dotnet iot + some custom.
 - Options to create your own scenes.
 
+## Using the web app
+
+Open `http://<pi-ip>:5001` from a phone or desktop on the same network as the Pi. The three appearance buttons at the top follow your device setting or let you choose light or dark mode. The browser remembers your choice. On a phone, use the bottom navigation to switch between views.
+
+<table>
+  <tr>
+    <th>Desktop · Light</th>
+    <th>Phone · Dark</th>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/animation-studio-desktop.png" width="680" alt="Animation studio in light mode with seven built-in shows and the playback controls beside them"></td>
+    <td><img src="docs/screenshots/animation-studio-mobile.png" width="240" alt="Animation studio in dark mode on a phone with collapsed playback controls and bottom navigation"></td>
+  </tr>
+</table>
+
+- **Animations** plays built-in shows and saved scenes on the staircase. Set the speed and colors in **Animation controls** before selecting a show. The secondary color is used by Theatre Chase, and **Repeat animation** loops a saved scene. Use **Turn off LEDs** to stop playback and clear the strip. When the controller is offline, selecting a built-in show opens it in the browser simulator.
+- **Scenes** lets you create, rename, play, and delete saved shows on the controller. Open a scene by name to inspect its frame delays and preview LED colors. Add animation frames through the API after creating a scene. [Frames API](#frames-management)
+- **LED Layout** lets you preview a show in the browser, calibrate the staircase, and share the LED positions as JSON. Choose **Open simulator** from Animations, then select an effect and press **Play preview** to watch it on the top and 3D maps. [Staircase mapping](#mapping-your-staircase-for-spatial-shows)
+
 ## Hardware Requirements
 
 - Raspberry Pi Zero 2W

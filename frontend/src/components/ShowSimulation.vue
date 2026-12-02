@@ -1,13 +1,16 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { getFrames, getScenes } from '@/services/api'
 import { builtInPlayback, builtInShows, readShowFrames, scenePlayback } from '@/services/virtualShows'
 
-const props = defineProps(['ledCount'])
+const route = useRoute()
+const heading = ref(null)
+const props = defineProps(['ledCount', 'initialShow'])
 const emit = defineEmits(['frame'])
 const savedScenes = shallowRef([])
 const imported = shallowRef(null)
-const selection = ref('rainbow')
+const selection = ref(builtInShows.some(show => show.id === props.initialShow) ? props.initialShow : 'rainbow')
 const firstColor = ref('#66d7df')
 const secondColor = ref('#000000')
 const speed = ref(1)
@@ -27,6 +30,7 @@ let previousTime = 0
 let importNumber = 0
 
 onMounted(async () => {
+  if (route.hash === '#simulation-title') heading.value?.focus()
   try {
     savedScenes.value = await getScenes(AbortSignal.any([sceneListRequest.signal, AbortSignal.timeout(7000)]))
   } catch {
@@ -129,7 +133,7 @@ async function importShow(event) {
 
 <template>
   <section class="simulation" aria-labelledby="simulation-title">
-    <h3 id="simulation-title">Show simulator</h3>
+    <h3 id="simulation-title" ref="heading" tabindex="-1">Show simulator</h3>
     <div class="controls">
       <label class="show-picker">Show
         <select v-model="selection">
@@ -176,17 +180,13 @@ async function importShow(event) {
 .simulation { padding: 0.8rem 0 1rem; }
 h3 { font-size: 1.05rem; margin-bottom: 0.55rem; }
 .controls, .actions { display: flex; flex-wrap: wrap; align-items: end; gap: 0.6rem; }
-.controls > label { display: grid; gap: 0.2rem; color: #b7c1d6; font-size: 0.875rem; }
+.controls > label { display: grid; gap: 0.2rem; color: var(--muted); font-size: 0.875rem; }
 .controls > .loop { display: flex; align-items: center; gap: 0.4rem; min-height: 2.2rem; }
 .show-picker { flex: 1 1 12rem; max-width: 22rem; min-width: 0; }
-select, button, .file-button, input[type='color'] { min-height: 2.2rem; border: 1px solid #495a75; border-radius: 6px; background: #142037; color: #e7eefb; padding: 0.35rem 0.55rem; font-size: 0.875rem; }
+input[type='color'] { min-height: 44px; padding: 3px; border: 1px solid var(--field-line); border-radius: 6px; background: var(--surface); }
 select { min-width: 0; }
 button, .file-button { cursor: pointer; }
-.primary { border-color: #5aae9e; background: #203d41; color: #b7faeb; }
 button:disabled, input:disabled { opacity: 0.55; cursor: default; }
-.file-button { position: relative; display: inline-flex; align-items: center; }
-.file-button input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: inherit; }
-.file-button:focus-within { outline: 2px solid #99f6e4; }
-.hint, .error { margin-top: 0.35rem; font-size: 0.875rem; color: #b7c1d6; }
-.error { color: #ffbcad; }
+.hint, .error { margin-top: 0.35rem; font-size: 0.875rem; color: var(--muted); }
+.error { color: var(--danger); }
 </style>
