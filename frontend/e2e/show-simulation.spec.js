@@ -170,3 +170,27 @@ test('opens the simulator in full screen and closes it again', async ({ page }) 
   await expect(page.getByRole('button', { name: 'Full screen', exact: true })).toBeVisible()
   await expect(stepInView(page, 'Top view')).toBeVisible()
 })
+
+test('lights each physical step as one row in the stair shows', async ({ page }) => {
+  await page.route('**/api/led-layout', route => route.fulfill({ status: 204 }))
+  await page.route('**/scenes', route => route.fulfill({ json: [] }))
+  await page.clock.install()
+  await page.goto('/led-layout')
+  await page.getByRole('combobox', { name: 'Show', exact: true }).selectOption({ label: 'Rainbow Stairs' })
+  await page.clock.pauseAt(await page.evaluate(() => new Date(Date.now() + 1000)))
+  await page.getByRole('button', { name: 'Play preview' }).evaluate(button => button.click())
+  const top = stepInView(page, 'Top view')
+  const orbit = stepInView(page, '3D view')
+
+  // At the start the bottom step is red and the sixth step is green, along the whole tread.
+  await expect.poll(() => virtualColor(top, 1, 'left')).not.toEqual([0, 0, 0, 0])
+  const [red, green, blue] = await virtualColor(top, 1, 'left')
+  expect(red).toBeGreaterThan(green + 100)
+  expect(red).toBeGreaterThan(blue + 100)
+  expect(await virtualColor(top, 1, 'right')).toEqual(await virtualColor(top, 1, 'left'))
+  const sixth = await virtualColor(orbit, 6, 'right')
+  expect(sixth[1]).toBeGreaterThan(sixth[0] + 100)
+  // Step 2 is wired right to left, yet both of its ends still share one color.
+  expect(await virtualColor(top, 2, 'left')).toEqual(await virtualColor(top, 2, 'right'))
+  expect(await virtualColor(top, 2, 'left')).not.toEqual(await virtualColor(top, 1, 'left'))
+})

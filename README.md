@@ -266,6 +266,21 @@ The `layout` contains `version: 1`, `coordinateSystem.unit`, and `steps`. The po
 - `colorwipe` - Color wipe effect (requires `color` parameter)
 - `color` - Set all LEDs to a solid color (requires `color` parameter)
 
+#### Stair shows
+
+These shows treat every step as its own row of light, so they follow the treads instead of the wiring. They read the step wiring from **Save positions to controller** in **LED Layout**. Until a layout is saved, the whole strip plays as one row. Preview them in the browser simulator before playing them on the stairs.
+
+| Show | Effect | Preview |
+|------|--------|---------|
+| `aurora` | Green, teal, and violet curtains drift slowly across the steps. | <img src="docs/shows/aurora.gif" width="150" alt="Aurora curtains drifting across the staircase"> |
+| `fireworks` | Rockets climb to a random step and burst into colored rings of sparks. | <img src="docs/shows/fireworks.gif" width="150" alt="Fireworks rising and bursting on the staircase"> |
+| `ocean` | Blue swells roll down the stairs with white foam on each crest. | <img src="docs/shows/ocean.gif" width="150" alt="Ocean waves rolling down the staircase"> |
+| `equalizer` | Each step is a music meter that grows from the middle, with a kick at 120 BPM. | <img src="docs/shows/equalizer.gif" width="150" alt="Equalizer bars pulsing on each step"> |
+| `rainbow_stairs` | Each step holds one color while the colors climb, with a glint sweeping across. | <img src="docs/shows/rainbow_stairs.gif" width="150" alt="Rainbow colors climbing the staircase"> |
+| `starry_night` | A twinkling night sky with a shooting star every few seconds. | <img src="docs/shows/starry_night.gif" width="150" alt="Twinkling stars and a shooting star on the staircase"> |
+
+Stair shows run until another show starts and accept `percentage` and `colorOrder`.
+
 #### Animation Parameters
 
 | Parameter | Type | Description |

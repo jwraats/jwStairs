@@ -7,7 +7,7 @@ import { builtInPlayback, builtInShows, readShowFrames, scenePlayback } from '@/
 
 const route = useRoute()
 const heading = ref(null)
-const props = defineProps(['ledCount', 'initialShow', 'fullscreen'])
+const props = defineProps(['ledCount', 'steps', 'initialShow', 'fullscreen'])
 const emit = defineEmits(['frame', 'toggle-fullscreen'])
 const savedScenes = shallowRef([])
 const imported = shallowRef(null)
@@ -91,7 +91,7 @@ async function play() {
   if (state.value === 'paused') return resume()
   stop()
   if (builtIn.value) {
-    renderer = builtInPlayback(builtIn.value.id, props.ledCount, firstColor.value, secondColor.value)
+    renderer = builtInPlayback(builtIn.value.id, props.ledCount, firstColor.value, secondColor.value, props.steps)
     return resume()
   }
 

@@ -11,6 +11,12 @@ const palettes = {
   theatrechase: [284, 308, 339],
   colorwipe: [210, 188, 160],
   color: [15, 30, 47],
+  aurora: [150, 175, 280],
+  fireworks: [8, 45, 320, 200],
+  ocean: [215, 195, 185],
+  equalizer: [125, 75, 0],
+  rainbow_stairs: [0, 60, 130, 220, 290],
+  starry_night: [235, 245, 55],
 }
 
 function draw() {

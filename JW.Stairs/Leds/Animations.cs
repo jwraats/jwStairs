@@ -272,6 +272,30 @@ public class Animations
         }
     }
 
+    /// <summary>
+    /// Plays a step-aware stair show until the token is cancelled.
+    /// </summary>
+    /// <param name="show">A name from <see cref="StairShows.Names"/>.</param>
+    /// <param name="rows">The LED addresses of each step from left to right, bottom step first.</param>
+    /// <param name="token">The playback cancellation token.</param>
+    /// <param name="percentage">Playback speed as a percentage.</param>
+    public async Task StairShowAsync(string show, int[][] rows, CancellationToken token, int percentage = 100)
+    {
+        var img = _ledStrip.Image;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!token.IsCancellationRequested)
+        {
+            var seconds = clock.Elapsed.TotalSeconds * percentage / 100;
+            StairShows.Render(show, rows, seconds, (led, color) =>
+            {
+                if (led < _ledCount)
+                    img.SetPixel(led, 0, color, _colorOrder);
+            });
+            _ledStrip.Update();
+            await Task.Delay(StairShows.FrameDelayMs, token);
+        }
+    }
+
     private static int ScaleDelay(int milliseconds, int percentage) =>
         (int)Math.Clamp(milliseconds * 100L / percentage, 0, int.MaxValue);
 
