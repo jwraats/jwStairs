@@ -42,7 +42,7 @@ internal static class SceneFrames
 
     public static async Task<IResult?> InsertAsync(
         LedDbContext db, int sceneId, IReadOnlyList<ApiFrame> frames, int ledCount,
-        ScenePlaybackCache playbackCache, CancellationToken cancellationToken)
+        ScenePlaybackCache playbackCache, ScenePreviews previews, CancellationToken cancellationToken)
     {
         if (!await db.Scenes.AnyAsync(scene => scene.Id == sceneId, cancellationToken))
             return Results.NotFound();
@@ -116,6 +116,7 @@ internal static class SceneFrames
         }
 
         playbackCache.Invalidate();
+        previews.Enqueue(sceneId);
         return null;
     }
 

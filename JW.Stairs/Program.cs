@@ -24,7 +24,12 @@ builder.Services.AddSwaggerGen(options =>
     if (File.Exists(xmlPath))
         options.IncludeXmlComments(xmlPath);
 });
+var jwStairsSettings = new JWStairsSettings();
+builder.Configuration.GetSection("JWStairs").Bind(jwStairsSettings);
+builder.Services.AddSingleton(jwStairsSettings);
 builder.Services.AddSingleton<ScenePlaybackCache>();
+builder.Services.AddSingleton<ScenePreviews>();
+builder.Services.AddHostedService<ScenePreviews>(services => services.GetRequiredService<ScenePreviews>());
 
 // Add CORS policy for frontend
 // In production, configure allowed origins in appsettings.json under "AllowedCorsOrigins"
@@ -58,6 +63,7 @@ await using (var scope = app.Services.CreateAsyncScope())
     var db = scope.ServiceProvider.GetRequiredService<LedDbContext>();
     await db.Database.EnsureCreatedAsync();
     await LedLayouts.EnsureTableAsync(db);
+    await ScenePreviews.EnsureTableAsync(db);
 }
 
 // Serve static files from wwwroot (for production frontend)
@@ -69,11 +75,14 @@ if (app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists)
         // The Vue routes and scene API share these URLs. Browser navigation requests HTML.
         if ((HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)) &&
             request.Path.StartsWithSegments("/scenes", out var rest) &&
-            (!rest.HasValue || rest == "/" || int.TryParse(rest.Value.AsSpan(1).TrimEnd('/'), out _)) &&
-            request.GetTypedHeaders().Accept.Any(mediaType =>
-                mediaType.Quality != 0 && mediaType.MediaType.Equals("text/html", StringComparison.OrdinalIgnoreCase)))
+            (!rest.HasValue || rest == "/" || int.TryParse(rest.Value.AsSpan(1).TrimEnd('/'), out _)))
         {
-            request.Path = "/index.html";
+            context.Response.Headers.Append("Vary", "Accept");
+            if (request.GetTypedHeaders().Accept.Any(mediaType =>
+                mediaType.Quality != 0 && mediaType.MediaType.Equals("text/html", StringComparison.OrdinalIgnoreCase)))
+            {
+                request.Path = "/index.html";
+            }
         }
 
         await next(context);
@@ -91,9 +100,6 @@ app.UseSwaggerUI(options =>
     options.SwaggerEndpoint("/swagger/v1/swagger.json", "Remote Stairs");
     options.RoutePrefix = "docs"; // Set the Swagger UI at this route
 });
-
-var jwStairsSettings = new JWStairsSettings();
-builder.Configuration.GetSection("JWStairs").Bind(jwStairsSettings);
 
 SpiConnectionSettings settings = new(0, 0)
 {
@@ -166,9 +172,9 @@ app.MapPost("/scenes", async (LedDbContext db, ScenePlaybackCache playbackCache,
     .WithDescription("Creates a new scene with the given name. The scene ID is auto-generated. After creation, add frames to it using the Frames endpoints.")
     .Produces<ApiScene>(StatusCodes.Status201Created);
 
-app.MapPost("/scenes/{sceneId}/frame", async (ScenePlaybackCache playbackCache, LedDbContext db, int sceneId, ApiFrame apiItem, CancellationToken token) =>
+app.MapPost("/scenes/{sceneId}/frame", async (ScenePlaybackCache playbackCache, ScenePreviews previews, LedDbContext db, int sceneId, ApiFrame apiItem, CancellationToken token) =>
 {
-    var error = await SceneFrames.InsertAsync(db, sceneId, [apiItem], ledCount, playbackCache, token);
+    var error = await SceneFrames.InsertAsync(db, sceneId, [apiItem], ledCount, playbackCache, previews, token);
     return error ?? Results.Created($"/scenes/{sceneId}/frames/{apiItem.OrderNr}", apiItem);
 })
     .WithName("AddFrame")
@@ -180,9 +186,9 @@ app.MapPost("/scenes/{sceneId}/frame", async (ScenePlaybackCache playbackCache, 
     .ProducesProblem(StatusCodes.Status400BadRequest)
     .ProducesProblem(StatusCodes.Status404NotFound);
 
-app.MapPost("/scenes/{sceneId}/frames", async (ScenePlaybackCache playbackCache, LedDbContext db, int sceneId, List<ApiFrame> apiItems, CancellationToken token) =>
+app.MapPost("/scenes/{sceneId}/frames", async (ScenePlaybackCache playbackCache, ScenePreviews previews, LedDbContext db, int sceneId, List<ApiFrame> apiItems, CancellationToken token) =>
 {
-    var error = await SceneFrames.InsertAsync(db, sceneId, apiItems, ledCount, playbackCache, token);
+    var error = await SceneFrames.InsertAsync(db, sceneId, apiItems, ledCount, playbackCache, previews, token);
     return error ?? Results.Created($"/scenes/{sceneId}/frames", null);
 })
     .WithName("AddFrames")
@@ -193,6 +199,18 @@ app.MapPost("/scenes/{sceneId}/frames", async (ScenePlaybackCache playbackCache,
     .Produces(StatusCodes.Status201Created)
     .ProducesProblem(StatusCodes.Status400BadRequest)
     .ProducesProblem(StatusCodes.Status404NotFound);
+
+app.MapGet("/scenes/{sceneId:int}/preview.gif", async (LedDbContext db, ScenePreviews previews, int sceneId,
+    HttpContext context, CancellationToken token) =>
+{
+    var gif = await previews.GetGifAsync(db, sceneId, token);
+    context.Response.Headers.CacheControl = "no-cache";
+    return gif is null ? Results.NotFound() : Results.File(gif, "image/gif");
+})
+    .WithTags("Scenes")
+    .WithSummary("Get the animated staircase preview for a saved scene")
+    .Produces(StatusCodes.Status200OK, contentType: "image/gif")
+    .Produces(StatusCodes.Status404NotFound);
 
 app.MapGet("/scenes/{sceneId}/frames", async (LedDbContext db, int sceneId, CancellationToken token) =>
     await SceneFrames.ForScene(db, sceneId).WithLeds().ToListAsync(token))
