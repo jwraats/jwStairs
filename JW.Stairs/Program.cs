@@ -281,6 +281,7 @@ app.MapGet("/shows", async (LedDbContext db, CancellationToken token) =>
         "colorwipe",
         "color"
     };
+    shows.AddRange(StairShows.Names);
     shows.AddRange(await db.Scenes.Select(s => s.Name).ToListAsync(token));
     return shows;
 })
@@ -335,6 +336,11 @@ app.MapGet("/animation/{show}", async (ScenePlaybackCache playbackCache, LedDbCo
                 return Task.CompletedTask;
             };
             break;
+        case var _ when StairShows.Contains(show):
+            var layout = await LedLayouts.ReadAsync(db, token);
+            var rows = StairShows.Rows(layout?.Layout?.Steps, ledCount);
+            play = (effects, playbackToken) => effects.StairShowAsync(show, rows, playbackToken, percentage);
+            break;
         default:
             var frames = await playbackCache.GetFramesAsync(db, show, token);
             if (frames is null) return Results.NotFound();
@@ -351,6 +357,7 @@ app.MapGet("/animation/{show}", async (ScenePlaybackCache playbackCache, LedDbCo
     .WithDescription("Plays a built-in animation or a custom saved scene on the LED strip. "
         + "Any currently running animation is stopped first.\n\n"
         + "**Built-in animations:** knightrider, knightrider_green, knightrider_blue, theatrechase, rainbow, colorwipe, color\n\n"
+        + "**Stair shows:** aurora, fireworks, ocean, equalizer, rainbow_stairs, starry_night. They use the step layout saved under /api/led-layout.\n\n"
         + "**Parameters:**\n"
         + "- **show**: Animation name or custom scene name\n"
         + "- **color**: Hex color without # (e.g. `FF0000` for red). Required for: theatrechase, colorwipe, color\n"

@@ -1,3 +1,6 @@
+import { frameTransferMs } from './ledLight.js'
+import { renderStairShow, STAIR_SHOW_DELAY_MS, stairRows, stairShowEffects, stairShows } from './stairShows.js'
+
 export const builtInShows = [
   { id: 'rainbow', name: 'Rainbow' },
   { id: 'knightrider', name: 'Knight Rider' },
@@ -6,9 +9,8 @@ export const builtInShows = [
   { id: 'theatrechase', name: 'Theatre Chase', primary: true, secondary: true },
   { id: 'colorwipe', name: 'Color Wipe', primary: true },
   { id: 'color', name: 'Solid Color', primary: true },
+  ...stairShows,
 ]
-
-import { frameTransferMs } from './ledLight.js'
 
 const scanChannels = { knightrider: 16, knightrider_green: 8, knightrider_blue: 0 }
 const scanTail = 15
@@ -21,7 +23,8 @@ function rainbowColor(position) {
   return rgb(0, (position - 170) * 3, 255 - (position - 170) * 3)
 }
 
-export function builtInPlayback(show, count, primary, secondary) {
+export function builtInPlayback(show, count, primary, secondary, steps) {
+  if (stairShowEffects[show]) return stairShowPlayback(show, count, steps)
   const first = Number.parseInt(primary.slice(1), 16)
   const second = Number.parseInt(secondary.slice(1), 16)
   let previousTick = -1
@@ -52,6 +55,21 @@ export function builtInPlayback(show, count, primary, secondary) {
       for (let i = 0; i < count; i++) pixels[i] = i % 3 === tick % 3 ? first : second
     } else {
       pixels.fill(first, 0, show === 'colorwipe' ? Math.min(count, tick + 1) : count)
+    }
+    return pixels
+  }
+}
+
+function stairShowPlayback(show, count, steps) {
+  const rows = stairRows(steps, count)
+  const stepMs = STAIR_SHOW_DELAY_MS + frameTransferMs(count)
+  let previousTick = -1
+  let pixels
+  return elapsed => {
+    const tick = Math.floor(elapsed / stepMs)
+    if (tick !== previousTick) {
+      previousTick = tick
+      pixels = renderStairShow(show, rows, count, tick * stepMs / 1000)
     }
     return pixels
   }
