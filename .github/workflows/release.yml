@@ -33,22 +33,27 @@ jobs:
           apt-get install -y ca-certificates curl git zip libgssapi-krb5-2 ${{ matrix.runtime-packages }}
 
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24'
+          node-version: '26'
+          package-manager-cache: false
 
       - name: Build frontend
         run: |
-          npm ci --prefix frontend
+          npm ci --ignore-scripts --prefix frontend
           npm run build --prefix frontend
           mkdir -p JW.Stairs/wwwroot
           cp -R frontend/dist/. JW.Stairs/wwwroot/
 
       - name: Set up .NET SDK
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
 
       - name: Build and publish
         run: |
@@ -64,6 +69,6 @@ jobs:
           zip -r "../../$ARTIFACT_NAME.zip" .
 
       - name: Upload release asset
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           files: ${{ env.ARTIFACT_NAME }}.zip
