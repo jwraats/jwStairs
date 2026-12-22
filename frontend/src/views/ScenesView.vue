@@ -72,6 +72,7 @@ onMounted(() => {
         v-model="newSceneName" 
         type="text" 
         aria-label="Scene name"
+        maxlength="128"
         placeholder="Scene name..."
         @keyup.enter="createScene"
       />
@@ -104,6 +105,7 @@ onMounted(() => {
           <input 
             v-model="editName"
             aria-label="New scene name"
+            maxlength="128"
             type="text" 
             @keyup.enter="saveEdit"
             @keyup.escape="cancelEdit"

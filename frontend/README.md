@@ -43,7 +43,7 @@ The project README shows the desktop and phone layouts and walks through each wo
 
 ### Prerequisites
 
-- Node.js 24, supplied by the [repository dev container](../README.md#development-in-a-dev-container)
+- Node.js 26 LTS, supplied by the [repository dev container](../README.md#development-in-a-dev-container)
 
 ### Development
 
@@ -88,4 +88,4 @@ The Vite dev server proxies API requests to the backend at `http://localhost:500
 
 The `/scenes` proxy includes a bypass rule so that browser navigation requests (accepting `text/html`) are handled by Vue Router instead of being proxied.
 
-To override the API base URL, set the `VITE_API_BASE` environment variable.
+To override the API base URL, set the `VITE_API_BASE` environment variable. If the frontend uses a separate origin, add its exact origin to the controller's [allowed origins](../README.md#network-access-and-security).

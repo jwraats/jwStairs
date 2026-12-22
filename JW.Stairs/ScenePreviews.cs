@@ -6,7 +6,7 @@ internal sealed class ScenePreviews(
     IServiceScopeFactory scopes, JWStairsSettings settings, ILogger<ScenePreviews> logger) : BackgroundService
 {
     // Bump when rendering changes so stored previews are rebuilt on demand.
-    private const int RendererVersion = 1;
+    private const int RendererVersion = 2;
     private readonly Channel<int> queue = Channel.CreateUnbounded<int>(new UnboundedChannelOptions { SingleReader = true });
     private readonly ConcurrentDictionary<int, byte> queued = new();
     private readonly SemaphoreSlim renderGate = new(1);

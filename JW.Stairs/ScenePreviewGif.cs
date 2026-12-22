@@ -11,8 +11,13 @@ internal static class ScenePreviewGif
     private static readonly Color32 TreadFace = new(67, 63, 88);
     private static readonly Color32 FrontFace = new(40, 37, 58);
     private static readonly Color32 Strip = new(96, 91, 120);
-    private static readonly byte[] DisplayLevels = Enumerable.Range(0, 256)
-        .Select(level => (byte)Math.Round(255 * Math.Pow(level / 255.0, 1 / 2.2))).ToArray();
+    // Match the simulator's linear LED to sRGB conversion in ledLight.js.
+    private static readonly byte[] DisplayLevels = Enumerable.Range(0, 256).Select(level =>
+    {
+        var linear = level / 255.0;
+        var srgb = linear <= 0.0031308 ? 12.92 * linear : 1.055 * Math.Pow(linear, 1 / 2.4) - 0.055;
+        return (byte)Math.Round(srgb * 255);
+    }).ToArray();
     private static readonly Lazy<LayoutStep?[]> ExampleSteps = new(() =>
     {
         using var resource = typeof(ScenePreviewGif).Assembly.GetManifestResourceStream("ExampleStaircase.json")!;
