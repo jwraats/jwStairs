@@ -40,7 +40,7 @@ Open `http://<pi-ip>:5001` from a phone or desktop on the same network as the Pi
 ## Software Requirements
 
 - .NET 11 SDK for builds, or the ASP.NET Core 11 runtime for framework-dependent deployments
-- Node.js 24 for frontend development
+- Node.js 26 LTS for frontend development
 - Home Assistant (for integration)
 - Raspberry Pi OS Trixie (Debian 13) for Microsoft-supported .NET 11 deployment. [Debian support for .NET](https://learn.microsoft.com/en-us/dotnet/core/install/linux-debian)
 
@@ -48,7 +48,7 @@ Open `http://<pi-ip>:5001` from a phone or desktop on the same network as the Pi
 
 ### Development in a Dev Container
 
-Open the repository in VS Code with Docker running and select **Dev Containers: Reopen in Container**. The dev container supplies .NET 11 and Node.js 24 and restores the NuGet and npm dependencies on first setup. It enables simulated SPI so you can run the full application without a Raspberry Pi.
+Open the repository in VS Code with Docker running and select **Dev Containers: Reopen in Container**. The dev container supplies .NET 11 and Node.js 26 and restores the NuGet and npm dependencies on first setup. It enables simulated SPI so you can run the full application without a Raspberry Pi.
 
 Start the backend and frontend in separate container terminals from the repository root.
 
@@ -61,6 +61,13 @@ npm run dev --prefix frontend
 ```
 
 The forwarded frontend is available at `http://localhost:5173` and proxies API requests to `http://localhost:5001`. Swagger UI is at `http://localhost:5001/docs`.
+
+Run the API regression tests from the repository root. They use simulated SPI and a temporary SQLite database.
+
+```bash
+dotnet build -c Release
+node --test --test-timeout=30000 scripts/test-api.mjs
+```
 
 To run the Chromium end-to-end suite inside the dev container, install Chromium and its system dependencies once.
 
@@ -98,6 +105,14 @@ cp -R frontend/dist/. JW.Stairs/wwwroot/
    echo 'export PATH=$PATH:$HOME/.dotnet' >> ~/.bashrc
    source ~/.bashrc
    ```
+
+### Network access and security
+
+The service listens on all IPv4 interfaces on port 5001 over HTTP. **Anyone who can reach the API can control the LEDs, change the layout and delete scenes without signing in.** Restrict access to trusted devices such as your Home Assistant host. Keep port 5001 off the public internet. For remote access, use a VPN or an authenticated HTTPS reverse proxy. With a proxy on the Pi, set `ASPNETCORE_URLS=http://127.0.0.1:5001` in `/etc/default/jwstairs` to prevent direct LAN access.
+
+The bundled UI and Vite proxy work with the default empty `AllowedCorsOrigins` list. To trust a separate frontend or a proxy with a different public origin, set `AllowedCorsOrigins__0=https://studio.example.com` to its exact origin, including any nondefault port, and restart the service. Omit paths and trailing slashes. The UI blocks iframe embedding.
+
+The API checks browser origins on writes and playback. Home Assistant and command-line clients can still call `GET /animation/{show}` without browser headers. Requests that omit all origin information can bypass browser checks, so network restrictions remain essential.
 
 ### Install or update as a systemd service (recommended)
 
@@ -231,6 +246,8 @@ The `layout` contains `version: 1`, `coordinateSystem.unit`, and `steps`. The po
 
 ### Scenes Management
 
+Use a nonblank scene name of at most 128 characters when creating or renaming a scene.
+
 | Endpoint | Method | Description |
 |----------|--------|-------------|
 | `/scenes` | GET | Get all scenes |
@@ -240,6 +257,8 @@ The `layout` contains `version: 1`, `coordinateSystem.unit`, and `steps`. The po
 | `/scenes/{id}` | DELETE | Delete a scene |
 
 ### Frames Management
+
+Each request accepts up to 1,024 frames and 250,000 LED updates. A frame with `leds: null` clears the strip and counts as one update per configured LED. Split larger shows into batches with distinct frame order numbers. Each batch is atomic.
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
@@ -294,7 +313,7 @@ Stair shows run until another show starts and accept `percentage` and `colorOrde
 ## Troubleshooting
 
 - **SPI Data Transfer Error**:
-  If you encounter the error `Error 90 performing SPI data transfer`, add `spidev.bufsiz=65536` to the existing single line in `/boot/firmware/cmdline.txt` (`/boot/cmdline.txt` on older images), then reboot. A full update of 710 LEDs requires a 6,420-byte SPI transfer.
+  If you encounter the error `Error 90 performing SPI data transfer`, add `spidev.bufsiz=65536` to the existing single line in `/boot/firmware/cmdline.txt` (`/boot/cmdline.txt` on older images), then reboot. A full update of 710 LEDs requires a 6,510-byte SPI transfer, including the reset signal.
 
 - **System library errors**
   Check the Debian version with `cat /etc/os-release` and the glibc version with `ldd --version`. For a supported .NET 11 deployment, use Raspberry Pi OS Trixie and the archive matching your system architecture. [Raspberry Pi OS upgrade documentation](https://www.raspberrypi.com/documentation/computers/os.html#updating-and-upgrading-raspberry-pi-os)

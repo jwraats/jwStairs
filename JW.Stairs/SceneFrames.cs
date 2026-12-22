@@ -6,6 +6,8 @@ using Microsoft.EntityFrameworkCore.Storage;
 internal static class SceneFrames
 {
     private const int PreviewLedCount = 10;
+    private const int MaxBatchFrames = 1024;
+    private const int MaxBatchLeds = 250_000;
     private const int SqliteUniqueConstraint = 2067;
     private const int SqliteForeignKeyConstraint = 787;
 
@@ -46,6 +48,13 @@ internal static class SceneFrames
     {
         if (!await db.Scenes.AnyAsync(scene => scene.Id == sceneId, cancellationToken))
             return Results.NotFound();
+
+        // A tiny JSON null expands to a full strip of black LEDs. Check the total
+        // before allocating any of those rows or starting a database transaction.
+        if (frames.Count > MaxBatchFrames)
+            return Results.BadRequest($"Send at most {MaxBatchFrames} frames per request.");
+        if (frames.Sum(frame => (long)(frame?.Leds?.Count ?? ledCount)) > MaxBatchLeds)
+            return Results.BadRequest($"Send at most {MaxBatchLeds} LED updates per request, including clears.");
 
         var orders = new HashSet<int>();
         foreach (var frame in frames)

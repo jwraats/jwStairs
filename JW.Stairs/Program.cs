@@ -31,27 +31,19 @@ builder.Services.AddSingleton<ScenePlaybackCache>();
 builder.Services.AddSingleton<ScenePreviews>();
 builder.Services.AddHostedService<ScenePreviews>(services => services.GetRequiredService<ScenePreviews>());
 
-// Add CORS policy for frontend
-// In production, configure allowed origins in appsettings.json under "AllowedCorsOrigins"
-var allowedOrigins = builder.Configuration.GetSection("AllowedCorsOrigins").Get<string[]>();
+// The bundled UI and Vite proxy are same-origin. A separate UI must be explicitly trusted.
+var allowedOrigins = builder.Configuration.GetSection("AllowedCorsOrigins").Get<string[]>() ?? [];
+if (allowedOrigins.Any(origin => !Uri.TryCreate(origin, UriKind.Absolute, out var uri)
+    || uri.Scheme is not ("http" or "https")
+    || !origin.Equals(uri.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase)
+    || uri.UserInfo.Length != 0))
+    throw new InvalidOperationException("AllowedCorsOrigins must contain HTTP(S) origins without paths or trailing slashes.");
+
 builder.Services.AddCors(options =>
 {
-    options.AddDefaultPolicy(policy =>
-    {
-        if (allowedOrigins != null && allowedOrigins.Length > 0)
-        {
-            policy.WithOrigins(allowedOrigins)
-                  .AllowAnyMethod()
-                  .AllowAnyHeader();
-        }
-        else
-        {
-            // Default: allow any origin for local network access (typical for IoT devices)
-            policy.AllowAnyOrigin()
-                  .AllowAnyMethod()
-                  .AllowAnyHeader();
-        }
-    });
+    options.AddDefaultPolicy(policy => policy.WithOrigins(allowedOrigins)
+        .WithMethods("GET", "POST", "PUT", "DELETE")
+        .WithHeaders("Content-Type"));
 });
 
 builder.Services.AddDbContextPool<LedDbContext>(options =>
@@ -65,6 +57,13 @@ await using (var scope = app.Services.CreateAsyncScope())
     await LedLayouts.EnsureTableAsync(db);
     await ScenePreviews.EnsureTableAsync(db);
 }
+
+app.Use(async (context, next) =>
+{
+    context.Response.Headers.XContentTypeOptions = "nosniff";
+    context.Response.Headers.ContentSecurityPolicy = "frame-ancestors 'none'";
+    await next(context);
+});
 
 // Serve static files from wwwroot (for production frontend)
 if (app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists)
@@ -92,6 +91,24 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseRouting();
 app.UseCors();
+
+// CORS only governs reading responses. Reject foreign browser requests before they
+// change data or start playback, including the existing GET used by automations.
+app.Use(async (context, next) =>
+{
+    var request = context.Request;
+    if (request.Path.StartsWithSegments("/animation") ||
+        !(HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method) || HttpMethods.IsOptions(request.Method)))
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        if (!IsTrustedRequest(request, allowedOrigins))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+    }
+    await next(context);
+});
 
 app.UseSwagger(); // Serves the Swagger JSON
 app.UseSwaggerUI(options =>
@@ -156,6 +173,9 @@ app.MapGet("/scenes/{id}", async (LedDbContext db, int id, CancellationToken tok
 
 app.MapPost("/scenes", async (LedDbContext db, ScenePlaybackCache playbackCache, ApiScene apiItem, CancellationToken token) =>
 {
+    if (string.IsNullOrWhiteSpace(apiItem.Name) || apiItem.Name.Length > 128)
+        return Results.BadRequest("Supply a nonblank scene name of at most 128 characters.");
+
     Scene item = new Scene()
     {
         Name = apiItem.Name
@@ -243,6 +263,9 @@ app.MapGet("/scenes/{sceneId}/frames/{orderNr}", async (LedDbContext db, int sce
 
 app.MapPut("/scenes/{id}", async (LedDbContext db, ScenePlaybackCache playbackCache, int id, ApiScene apiItem, CancellationToken token) =>
 {
+    if (string.IsNullOrWhiteSpace(apiItem.Name) || apiItem.Name.Length > 128)
+        return Results.BadRequest("Supply a nonblank scene name of at most 128 characters.");
+
     var updated = await db.Scenes.Where(s => s.Id == id)
         .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.Name, apiItem.Name), token);
     if (updated == 0) return Results.NotFound();
@@ -373,6 +396,22 @@ app.MapGet("/animation/{show}", async (ScenePlaybackCache playbackCache, LedDbCo
 app.MapFallbackToFile("index.html");
 
 await app.RunAsync();
+
+static bool IsTrustedRequest(HttpRequest request, string[] allowedOrigins)
+{
+    var origin = request.Headers.Origin.ToString();
+    if (origin.Length == 0)
+    {
+        // Image loads and navigations may omit Origin, even when crossing sites.
+        if (Uri.TryCreate(request.Headers.Referer.ToString(), UriKind.Absolute, out var referer))
+            origin = referer.GetLeftPart(UriPartial.Authority);
+        else
+            return request.Headers["Sec-Fetch-Site"].ToString() is "" or "same-origin" or "none";
+    }
+
+    return origin.Equals($"{request.Scheme}://{request.Host}", StringComparison.OrdinalIgnoreCase)
+        || allowedOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase);
+}
 
 static bool TryParseColor(string? value, out Color color)
 {

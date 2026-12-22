@@ -19,11 +19,9 @@ export default defineConfig(({ mode }) => ({
     proxy: {
       '/api/led-layout': {
         target: 'http://localhost:5001',
-        changeOrigin: true,
       },
       '/scenes': {
         target: 'http://localhost:5001',
-        changeOrigin: true,
         bypass(req) {
           if (req.headers.accept?.includes('text/html')) {
             return req.url
@@ -32,11 +30,9 @@ export default defineConfig(({ mode }) => ({
       },
       '/shows': {
         target: 'http://localhost:5001',
-        changeOrigin: true
       },
       '/animation': {
         target: 'http://localhost:5001',
-        changeOrigin: true
       }
     }
   },

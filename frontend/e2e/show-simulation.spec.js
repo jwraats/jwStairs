@@ -22,7 +22,7 @@ test('previews saved frames on both maps using physical wiring and timing', asyn
   await page.route('**/scenes', route => route.fulfill({ json: [{ id: 21, name: 'Two-color test' }] }))
   await page.route('**/scenes/21/frames', route => route.fulfill({ json: [
     { orderNr: 2, waitTillNextFrame: 300, leds: [{ ledNr: 48, colorGreen: 255 }] },
-    { orderNr: 1, waitTillNextFrame: 400, leds: [{ ledNr: 97, colorRed: 255 }] },
+    { orderNr: 1, waitTillNextFrame: 400, leds: [{ ledNr: 97, colorRed: 255 }, { ledNr: 98, colorGreen: 4 }] },
     { orderNr: 3, waitTillNextFrame: 200, leds: null },
   ] }))
   await page.clock.install()
@@ -37,6 +37,8 @@ test('previews saved frames on both maps using physical wiring and timing', asyn
   await expect.poll(() => virtualColor(top, 2, 'left')).toEqual([255, 0, 0, 255])
   expect(await virtualColor(orbit, 2, 'left')).toEqual([255, 0, 0, 255])
   expect(await virtualColor(top, 2, 'right')).toEqual([0, 0, 0, 0])
+  expect(await virtualColor(top, 3, 'left')).toEqual([0, 34, 0, 255])
+  expect(await virtualColor(orbit, 3, 'left')).toEqual([0, 34, 0, 255])
 
   await page.getByRole('button', { name: 'Pause', exact: true }).evaluate(button => button.click())
   await page.clock.runFor(450)
@@ -48,6 +50,7 @@ test('previews saved frames on both maps using physical wiring and timing', asyn
   // Each frame of 710 LEDs adds about 21.7 ms of SPI transfer on the real controller.
   await page.clock.runFor(320)
   expect(await virtualColor(top, 2, 'left')).toEqual([0, 0, 0, 0])
+  expect(await virtualColor(orbit, 3, 'left')).toEqual([0, 0, 0, 0])
   await page.clock.runFor(210)
   await expect(page.getByText('Preview finished.')).toBeVisible()
   await expect(top.locator('canvas')).toHaveCount(0)
@@ -118,9 +121,9 @@ test('shows dim LEDs as lit, like the physical WS2812B strip', async ({ page }) 
   await page.getByRole('checkbox', { name: 'Loop' }).check()
   await page.getByRole('button', { name: 'Play preview' }).click()
   const top = stepInView(page, 'Top view')
-  // Linear LED light shown through the screen's gamma curve: 15 -> 70 and 128 -> 186.
-  await expect.poll(() => virtualColor(top, 1, 'left')).toEqual([70, 0, 0, 255])
-  expect(await virtualColor(top, 1, 'right')).toEqual([0, 0, 186, 255])
+  // The sRGB transfer function maps linear levels 15 and 128 to 69 and 188.
+  await expect.poll(() => virtualColor(top, 1, 'left')).toEqual([69, 0, 0, 255])
+  expect(await virtualColor(top, 1, 'right')).toEqual([0, 0, 188, 255])
 })
 
 async function virtualColorAlong(map, step, fraction) {

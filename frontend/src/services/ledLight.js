@@ -14,9 +14,11 @@ export function frameTransferMs(ledCount) {
 // A WS2812B channel emits light linearly with its PWM duty cycle, while a screen applies the sRGB
 // curve. Without this correction a value like 15/255 renders almost black even though the real
 // LED glows clearly, so dim fades and tails looked switched off in the simulator.
-const DISPLAY_GAMMA = 1 / 2.2
-const displayLevels = Uint8Array.from({ length: 256 }, (_, value) =>
-  Math.round(255 * (value / 255) ** DISPLAY_GAMMA))
+const displayLevels = Uint8Array.from({ length: 256 }, (_, value) => {
+  const linear = value / 255
+  const srgb = linear <= 0.0031308 ? 12.92 * linear : 1.055 * linear ** (1 / 2.4) - 0.055
+  return Math.round(srgb * 255)
+})
 
 /** Converts a 0xRRGGBB value sent to the strip into the screen color that emits the same light. */
 export function displayColor(rgb) {
